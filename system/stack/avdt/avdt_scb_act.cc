@@ -1447,7 +1447,12 @@ void avdt_scb_cong_state(AvdtpScb* p_scb, tAVDT_SCB_EVT* p_data) { p_scb->cong =
  *
  ******************************************************************************/
 void avdt_scb_rej_state(AvdtpScb* /* p_scb */, tAVDT_SCB_EVT* p_data) {
-  p_data->msg.hdr.err_code = AVDT_ERR_BAD_STATE;
+  if (is_pts_a2dpavp() && get_a2dp_error_code() != A2DP_SUCCESS) {
+    p_data->msg.hdr.err_code = get_a2dp_error_code();
+  } else {
+    p_data->msg.hdr.err_code = AVDT_ERR_BAD_STATE;
+  }
+
   p_data->msg.hdr.err_param = 0;
   avdt_msg_send_rej(avdt_ccb_by_idx(p_data->msg.hdr.ccb_idx), p_data->msg.hdr.sig_id, &p_data->msg);
 }

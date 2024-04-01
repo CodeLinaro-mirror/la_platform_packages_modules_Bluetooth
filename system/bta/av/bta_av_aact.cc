@@ -579,8 +579,10 @@ static void bta_av_adjust_seps_idx(tBTA_AV_SCB* p_scb, uint8_t avdt_handle) {
   for (int i = 0; i < BTAV_A2DP_CODEC_INDEX_MAX; i++) {
     log::verbose("avdt_handle: {} codec: {}", p_scb->seps[i].av_handle,
                  A2DP_CodecName(p_scb->seps[i].codec_info));
+    // PTS: A2DP/SINK/AVP/* and A2DP/SRC/AVP/*
     if (p_scb->seps[i].av_handle && (p_scb->seps[i].av_handle == avdt_handle) &&
-        A2DP_CodecTypeEquals(p_scb->seps[i].codec_info, p_scb->cfg.codec_info)) {
+        (is_pts_a2dpavp() ||
+         A2DP_CodecTypeEquals(p_scb->seps[i].codec_info, p_scb->cfg.codec_info))) {
       p_scb->sep_idx = i;
       p_scb->avdt_handle = p_scb->seps[i].av_handle;
       break;
@@ -746,6 +748,10 @@ void bta_av_delay_co(tBTA_AV_SCB* p_scb, tBTA_AV_DATA* p_data) {
  *
  ******************************************************************************/
 void bta_av_do_disc_a2dp(tBTA_AV_SCB* p_scb, tBTA_AV_DATA* p_data) {
+  if (is_pts_a2dpavp()) {
+    log::info("pts: skip A2DP SDP discovery and AVDTP connect to {}", p_scb->PeerAddress());
+    return;
+  }
   bool ok_continue = false;
   tA2DP_SDP_DB_PARAMS db_params;
   uint16_t attr_list[] = {ATTR_ID_SERVICE_CLASS_ID_LIST, ATTR_ID_PROTOCOL_DESC_LIST,
@@ -1762,6 +1768,11 @@ void bta_av_setconfig_rej(tBTA_AV_SCB* p_scb, tBTA_AV_DATA* p_data) {
 
   log::info("sep_idx={} avdt_handle={} bta_handle=0x{:x} err_code=0x{:x}", p_scb->sep_idx,
             p_scb->avdt_handle, p_scb->hndl, err_code);
+
+  if (is_pts_a2dpavp()) {
+    log::info("pts: get_a2dp_error_code {}", get_a2dp_error_code());
+    err_code = get_a2dp_error_code();
+  }
 
   // The error code might not be set when the configuration is rejected
   // based on the current AVDTP state.
