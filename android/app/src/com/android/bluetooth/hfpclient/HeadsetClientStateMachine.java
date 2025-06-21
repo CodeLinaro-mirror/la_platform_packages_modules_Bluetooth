@@ -1138,6 +1138,10 @@ public class HeadsetClientStateMachine extends StateMachine {
                                 BluetoothProfile.STATE_DISCONNECTED);
                     }
                     break;
+                case HeadsetClientHalConstants.CONNECTION_STATE_SLC_CONNECTED:
+                    info("Disconnected: Unexpected state: " + state);
+                    mNativeInterface.disconnect(device);
+                    break;
                 case HeadsetClientHalConstants.CONNECTION_STATE_CONNECTING:
                 case HeadsetClientHalConstants.CONNECTION_STATE_DISCONNECTED:
                 case HeadsetClientHalConstants.CONNECTION_STATE_DISCONNECTING:
