@@ -90,6 +90,10 @@
 #define PROPERTY_AUTO_FLUSH_TIMEOUT "bluetooth.core.classic.auto_flush_timeout"
 #endif
 
+#ifndef PROPERTY_PEER_LMP_VERSION_THRESHOLD
+#define PROPERTY_PEER_LMP_VERSION_THRESHOLD "bluetooth.core.peer_lmp_version_threshold"
+#endif
+
 using namespace bluetooth;
 using bluetooth::legacy::hci::GetInterface;
 
@@ -104,6 +108,9 @@ void BTM_db_reset(void);
 extern tBTM_CB btm_cb;
 void btm_iot_save_remote_properties(tACL_CONN* p_acl_cb);
 void btm_iot_save_remote_versions(tACL_CONN* p_acl_cb);
+
+static void disconnect_acl(tACL_CONN& p_acl, tHCI_STATUS reason, std::string comment);
+void disconnect_acl_wrapper(tACL_CONN* p_acl, tHCI_STATUS reason, std::string comment);
 
 struct StackAclBtmAcl {
   tACL_CONN* acl_allocate_connection();
@@ -206,6 +213,10 @@ static void disconnect_acl(tACL_CONN& p_acl, tHCI_STATUS reason, std::string com
 
   return bluetooth::shim::ACL_Disconnect(p_acl.hci_handle, p_acl.is_transport_br_edr(), reason,
                                          comment);
+}
+
+void disconnect_acl_wrapper(tACL_CONN* p_acl, tHCI_STATUS reason, std::string comment) {
+  disconnect_acl(*p_acl, reason, comment);
 }
 
 void StackAclBtmAcl::hci_start_role_switch_to_central(tACL_CONN& p_acl) {
@@ -814,12 +825,25 @@ void btm_process_remote_version_complete(uint8_t status, uint16_t handle, uint8_
   }
   p_acl_cb->remote_version_received = true;
 
+  log::info("status:{} handle:{} lmp_version:{} manufacturer:{} lmp_subversion:{}",
+      status, handle, lmp_version, manufacturer, lmp_subversion);
   if (status == HCI_SUCCESS) {
     p_acl_cb->remote_version_info.lmp_version = lmp_version;
     p_acl_cb->remote_version_info.manufacturer = manufacturer;
     p_acl_cb->remote_version_info.lmp_subversion = lmp_subversion;
     p_acl_cb->remote_version_info.valid = true;
     BTM_update_version_info(p_acl_cb->RemoteAddress(), p_acl_cb->remote_version_info);
+
+    // Default: no restriction if property is unset (value = 0)
+    int peer_lmp_version_threshold =
+        osi_property_get_int32(PROPERTY_PEER_LMP_VERSION_THRESHOLD, 0);
+    if (lmp_version < peer_lmp_version_threshold) {
+      log::warn("LMP version {} is below minimum allowed ({}), start to disconnect the ACL",
+          lmp_version, peer_lmp_version_threshold);
+      acl_set_disconnect_reason(HCI_ERR_HOST_REJECT_SECURITY);
+      do_in_main_thread(base::BindOnce(disconnect_acl_wrapper, p_acl_cb,
+          HCI_ERR_HOST_REJECT_SECURITY, "Pairing rejected: peer LMP version too low"));
+    }
 
     bluetooth::common::LogRemoteVersionInfo(handle, status, lmp_version, manufacturer,
                                             lmp_subversion);
