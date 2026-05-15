@@ -278,6 +278,9 @@ typedef enum : uint16_t {
 
   GATT_CONN_TERMINATED_POWER_OFF = HCI_ERR_REMOTE_POWER_OFF,
 
+  /* 0x14 connection terminated by remote device due to low resources */
+  GATT_CONN_TERMINATED_LOW_RESOURCES = HCI_ERR_REMOTE_LOW_RESOURCE,
+
   BTA_GATT_CONN_NONE = 0x0101, /* 0x0101 no connection to cancel  */
 } tGATT_DISCONN_REASON;
 
@@ -292,6 +295,7 @@ inline std::string gatt_disconnection_reason_text(const tGATT_DISCONN_REASON& re
     CASE_RETURN_TEXT(GATT_CONN_FAILED_ESTABLISHMENT);
     CASE_RETURN_TEXT(BTA_GATT_CONN_NONE);
     CASE_RETURN_TEXT(GATT_CONN_TERMINATED_POWER_OFF);
+    CASE_RETURN_TEXT(GATT_CONN_TERMINATED_LOW_RESOURCES);
     default:
       return std::format("UNKNOWN[{}]", static_cast<uint16_t>(reason));
   }
