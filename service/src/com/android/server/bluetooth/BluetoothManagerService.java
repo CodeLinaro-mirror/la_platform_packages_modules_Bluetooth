@@ -16,7 +16,7 @@
  * Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 package com.android.server.bluetooth;
@@ -210,6 +210,11 @@ class BluetoothManagerService {
     private boolean mQuietEnable = false;
     private boolean mEnable = false;
     private boolean mShutdownInProgress = false;
+    // Set during user-switch to suppress onServiceConnected() callbacks from the old user's
+    // BT process being auto-restarted by ActivityManager after a forced kill. Accessed from
+    // both the handler thread (writer) and the main/binder thread (reader in onServiceConnected),
+    // so must be volatile.
+    private volatile boolean mIgnoreServiceReconnect = false;
 
     private int mCrashes = 0;
     private long mLastEnabledTime;
@@ -1271,7 +1276,7 @@ class BluetoothManagerService {
         }
 
         // Unbind first to avoid receiving unwanted "onServiceDisconnected"
-        mContext.unbindService(mConnection);
+        safeUnbindService();
 
         try {
             // Force kill Bluetooth to make sure its process is not reused.
@@ -1450,6 +1455,11 @@ class BluetoothManagerService {
                      + "(" + name + ", " + service + ")");
             if (!isServiceIBluetooth(name)) {
                 Log.e(TAG, "Unknown service connected: " + name);
+                return;
+            }
+            if (mIgnoreServiceReconnect) {
+                Log.w(TAG, "Ignoring unexpected BT service reconnect during user switch ("
+                        + mAdapterIndex + ")");
                 return;
             }
             mHandler.obtainMessage(MESSAGE_BLUETOOTH_SERVICE_CONNECTED, service).sendToTarget();
@@ -1808,11 +1818,22 @@ class BluetoothManagerService {
         }
 
         private void restartForNewUser(UserHandle unusedNewUser) {
+            Log.d(TAG, "restartForNewUser");
             try {
                 mAdapter.unregisterCallback(mBluetoothCallback, mContext.getAttributionSource());
             } catch (RemoteException e) {
                 Log.e(TAG, "Unable to unregister", e);
             }
+            // During user switch, if the old Bluetooth process is killed by the system before it
+            // shuts down gracefully, ActivityManager treats it as a crash and automatically
+            // restarts AdapterService. Set this flag before initiating shutdown so that
+            // onServiceConnected() ignores any such reconnect from the old user's process.
+            // The flag is cleared before handleEnable() so the new user's onServiceConnected()
+            // is received normally.
+            // NOTE: This is intentionally scoped to the user-switch path only. In a normal
+            // unexpected BT crash, ServiceConnection must remain active so that AM's auto-restart
+            // is properly received and handled by BMS.
+            mIgnoreServiceReconnect = true;
 
             // disable
             ActiveLogs.add(ENABLE_DISABLE_REASON_USER_SWITCH, false);
@@ -1838,6 +1859,8 @@ class BluetoothManagerService {
             }
 
             mHandler.removeMessages(MESSAGE_BLUETOOTH_STATE_CHANGE);
+            // Clear the guard before binding so the new user's onServiceConnected is not blocked.
+            mIgnoreServiceReconnect = false;
             // enable
             ActiveLogs.add(ENABLE_DISABLE_REASON_USER_SWITCH, true);
             // mEnable flag could have been reset on stopBle. Reenable it.
@@ -1947,7 +1970,7 @@ class BluetoothManagerService {
         Log.d(TAG, "Start binding to the Bluetooth service with intent=" + intent);
         if (!mContext.bindServiceAsUser(intent, mConnection, flags, user)) {
             Log.e(TAG, "Fail to bind to intent=" + intent);
-            mContext.unbindService(mConnection);
+            safeUnbindService();
             mHandler.removeMessages(MESSAGE_TIMEOUT_BIND);
         }
     }
@@ -1957,7 +1980,7 @@ class BluetoothManagerService {
             return false;
         }
         mAdapter = null;
-        mContext.unbindService(mConnection);
+        safeUnbindService();
         return true;
     }
 
@@ -2651,5 +2674,13 @@ class BluetoothManagerService {
 
     private boolean validAdapter(int adapterIndex) {
         return BluetoothAdapterCommon.validAdapter(adapterIndex);
+    }
+
+    private void safeUnbindService() {
+        try {
+            mContext.unbindService(mConnection);
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "Service not registered (already unbound?)", e);
+        }
     }
 }
