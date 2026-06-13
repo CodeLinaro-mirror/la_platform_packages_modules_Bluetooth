@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
+ */
 package com.android.bluetooth.pbapclient;
 
 import android.accounts.Account;
@@ -510,9 +516,9 @@ class PbapClientConnectionHandler extends Handler {
     @VisibleForTesting
     void removeCallLog() {
         try {
-            // need to check call table is exist ?
-            if (mContext.getContentResolver() == null) {
-                Log.d(TAG, "CallLog ContentResolver is not found");
+            if (!ContentProviderGate.awaitProviderAvailable(
+                    mContext, CallLog.AUTHORITY, 5, 250, TAG)) {
+                Log.w(TAG, "CallLog provider unavailable, skipping call log cleanup.");
                 return;
             }
             mContext.getContentResolver()
@@ -520,7 +526,7 @@ class PbapClientConnectionHandler extends Handler {
                             CallLog.Calls.CONTENT_URI,
                             Calls.PHONE_ACCOUNT_ID + "=?",
                             new String[] {mAccount.name});
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | SecurityException e) {
             Log.d(TAG, "Call Logs could not be deleted, they may not exist yet.");
         }
     }

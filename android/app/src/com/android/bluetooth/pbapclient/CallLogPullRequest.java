@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
+ */
 package com.android.bluetooth.pbapclient;
 
 import android.accounts.Account;
@@ -120,13 +126,23 @@ public class CallLogPullRequest extends PullRequest {
                                 .withYieldAllowed(true)
                                 .build());
             }
+
+            if (!ContentProviderGate.awaitProviderAvailable(
+                    mContext, CallLog.AUTHORITY, 5, 250, TAG)) {
+                Log.w(TAG, "CallLog provider unavailable, skipping call log update for path=" + path);
+                return;
+            }
+
             mContext.getContentResolver().applyBatch(CallLog.AUTHORITY, ops);
             Log.d(TAG, "Updated call logs.");
             // OUTGOING_TYPE is the last callLog we fetched.
             if (type == CallLog.Calls.OUTGOING_TYPE) {
                 updateTimesContacted();
             }
-        } catch (RemoteException | OperationApplicationException e) {
+        } catch (RemoteException
+                | OperationApplicationException
+                | IllegalArgumentException
+                | SecurityException e) {
             Log.d(TAG, "Failed to update call log for path=" + path, e);
         } finally {
             synchronized (this) {
@@ -137,6 +153,12 @@ public class CallLogPullRequest extends PullRequest {
 
     @VisibleForTesting
     void updateTimesContacted() {
+        if (!ContentProviderGate.awaitProviderAvailable(
+                mContext, ContactsContract.AUTHORITY, 5, 250, TAG)) {
+            Log.w(TAG, "Contacts provider unavailable, skipping TIMES_CONTACTED update.");
+            return;
+        }
+
         for (String key : mCallCounter.keySet()) {
             ContentValues values = new ContentValues();
             values.put(ContactsContract.RawContacts.TIMES_CONTACTED, mCallCounter.get(key));
@@ -144,9 +166,9 @@ public class CallLogPullRequest extends PullRequest {
                     Uri.withAppendedPath(
                             ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(key));
             try (Cursor c =
-                    BluetoothMethodProxy.getInstance()
-                            .contentResolverQuery(
-                                    mContext.getContentResolver(), uri, null, null, null)) {
+                BluetoothMethodProxy.getInstance()
+                    .contentResolverQuery(
+                        mContext.getContentResolver(), uri, null, null, null)) {
                 if (c != null && c.getCount() > 0) {
                     c.moveToNext();
                     String contactId =
@@ -156,6 +178,9 @@ public class CallLogPullRequest extends PullRequest {
                     mContext.getContentResolver()
                             .update(ContactsContract.RawContacts.CONTENT_URI, values, where, null);
                 }
+            } catch (IllegalArgumentException | SecurityException e) {
+                Log.w(TAG, "Contacts provider became unavailable while updating key=" + key, e);
+                return;
             }
         }
         Log.d(TAG, "Updated TIMES_CONTACTED");
