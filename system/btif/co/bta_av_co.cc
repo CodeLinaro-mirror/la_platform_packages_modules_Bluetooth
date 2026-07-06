@@ -961,6 +961,23 @@ bool BtaAvCo::ReportSourceCodecState(BtaAvCoPeer* p_peer) {
             p_peer->addr);
     return false;
   }
+  // Expose the peer (sink/headset) SCMS-T content-protection capability to
+  // upper layers by packing it into the otherwise-unused codec_specific_4
+  // field of the active codec config (see A2DP_SCMST_SPECIFIC4_* in bt_av.h).
+  // SCMS-T is a property of the negotiated peer link, not of an individual
+  // codec capability, so only the active codec_config is tagged here. This
+  // mirrors what bta_av_co_get_scmst_info() computes for the offload path.
+  btav_a2dp_scmst_enable_status_t scmst_status = BTAV_A2DP_SCMST_DISABLED;
+  uint8_t scmst_cp_header = 0;
+  if (p_peer->ContentProtectActive()) {
+    scmst_status = BTAV_A2DP_SCMST_ENABLED;
+    scmst_cp_header = ContentProtectFlag();
+  }
+  codec_config.codec_specific_4 =
+      A2DP_SCMST_SPECIFIC4_PRESENT |
+      (static_cast<int64_t>(scmst_cp_header & A2DP_SCMST_SPECIFIC4_CPHDR_MASK)
+       << A2DP_SCMST_SPECIFIC4_CPHDR_SHIFT) |
+      (scmst_status & A2DP_SCMST_SPECIFIC4_ENABLE_MASK);
   log::info("peer {} codec_config={{}}", p_peer->addr, codec_config.ToString());
   btif_av_report_source_codec_state(p_peer->addr, codec_config, codecs_local_capabilities,
                                     codecs_selectable_capabilities);
