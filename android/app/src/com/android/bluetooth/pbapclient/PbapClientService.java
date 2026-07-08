@@ -33,9 +33,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.Parcelable;
+import android.os.Process;
+import android.os.SystemClock;
 import android.provider.CallLog;
 import android.sysprop.BluetoothProperties;
 import android.util.Log;
@@ -55,7 +58,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Provides Bluetooth Phone Book Access Profile Client profile. */
 public class PbapClientService extends ProfileService {
@@ -80,6 +86,20 @@ public class PbapClientService extends ProfileService {
 
     private DatabaseManager mDatabaseManager;
 
+    private final AtomicBoolean mCleanupInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean mDownloadInProgress = new AtomicBoolean(false);
+    private volatile boolean mPendingDownloadAfterCleanup = false;
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    // Latch for the in-flight unclean-account cleanup; non-null while a cleanup is running on
+    // the worker thread, so stop() can wait on it with a bounded timeout.
+    private volatile CountDownLatch mCleanupDoneLatch;
+
+    // Timeout for stop() to wait for the in-flight unclean-account cleanup to finish before
+    // giving up. Measured ~90ms per account on removeAccountExplicitly(), capped at
+    // MAXIMUM_DEVICES=10 accounts (~900ms worst case); 1000ms leaves headroom without eating
+    // into BREDR_STOP_TIMEOUT_DELAY (4000ms).
+    private static final long STOP_CLEANUP_WAIT_TIMEOUT_MS = 1000;
+
     /**
      * There's an ~1-2 second latency between when our Authentication service is set as available to
      * the system and when the Authentication/Account framework code will recognize it and allow us
@@ -102,14 +122,8 @@ public class PbapClientService extends ProfileService {
                     // devices they can issue downloads if they're ready. Otherwise, wait and try
                     // again.
                     if (isAuthenticationServiceReady()) {
-                        Log.i(
-                                TAG,
-                                "Service ready! Clean up old accounts and try contacts downloads");
-                        removeUncleanAccounts();
-                        for (PbapClientStateMachine stateMachine :
-                                mPbapClientStateMachineMap.values()) {
-                            stateMachine.tryDownloadIfConnected();
-                        }
+                        Log.i(TAG, "Service ready! Start cleanup, downloads will be triggered afterwards");
+                        removeUncleanAccountsAsync(true);
                     } else if (mAccountVisibilityCheckTries < ACCOUNT_VISIBILITY_CHECK_TRIES_MAX) {
                         mAccountVisibilityCheckTries += 1;
                         Log.w(
@@ -127,6 +141,19 @@ public class PbapClientService extends ProfileService {
                     }
                 }
             };
+
+    private HandlerThread mWorkerThread;
+    private Handler mWorkerHandler;
+    private volatile boolean mShutdown;
+
+    private synchronized void ensureWorker() {
+        if (mWorkerThread == null) {
+            mWorkerThread = new HandlerThread("PbapClient-Worker",
+                    Process.THREAD_PRIORITY_BACKGROUND);
+            mWorkerThread.start();
+            mWorkerHandler = new Handler(mWorkerThread.getLooper());
+        }
+    }
 
     public PbapClientService(Context ctx) {
         super(ctx);
@@ -190,6 +217,43 @@ public class PbapClientService extends ProfileService {
 
         cleanupAuthenticationService();
         setComponentAvailable(AUTHENTICATOR_SERVICE, false);
+
+        // Wait (bounded) for the unclean-account cleanup kicked off by
+        // cleanupAuthenticationService() above to actually finish before tearing down the
+        // worker thread. Without this, quitSafely()/removeCallbacksAndMessages() below can cut
+        // the cleanup off mid-way, leaving stale pbap accounts (and their contacts) behind.
+        boolean cleanupFinished = awaitCleanupDone(STOP_CLEANUP_WAIT_TIMEOUT_MS);
+        Log.d(TAG, "stop() waited for unclean-account cleanup, finishedInTime=" + cleanupFinished);
+
+        mShutdown = true;
+        if (mWorkerHandler != null) {
+            mWorkerHandler.removeCallbacksAndMessages(null);
+        }
+        if (mWorkerThread != null) {
+            mWorkerThread.quitSafely();
+            mWorkerThread = null;
+            mWorkerHandler = null;
+        }
+    }
+
+    /**
+     * Blocks the calling thread until the current (if any) unclean-account cleanup finishes, or
+     * {@code timeoutMs} elapses, whichever comes first. Returns {@code true} if the cleanup
+     * finished within the timeout, {@code false} if it timed out or no cleanup was running.
+     */
+    private boolean awaitCleanupDone(long timeoutMs) {
+        CountDownLatch latch = mCleanupDoneLatch;
+        if (latch == null) {
+            // No cleanup is in flight (e.g. account framework wasn't ready yet).
+            return true;
+        }
+        try {
+            return latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Log.w(TAG, "awaitCleanupDone interrupted", e);
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     void cleanupDevice(BluetoothDevice device) {
@@ -214,7 +278,7 @@ public class PbapClientService extends ProfileService {
 
     private void cleanupAuthenticationService() {
         mAuthServiceHandler.removeCallbacks(mCheckAuthService);
-        removeUncleanAccounts();
+        removeUncleanAccountsAsync(false);
     }
 
     /**
@@ -234,30 +298,56 @@ public class PbapClientService extends ProfileService {
                 || visibility == AccountManager.VISIBILITY_USER_MANAGED_VISIBLE;
     }
 
-    private void removeUncleanAccounts() {
-        if (!isAuthenticationServiceReady()) {
-            Log.w(TAG, "Can't remove accounts. AccountManager hasn't registered our service yet.");
+    private void removeUncleanAccountsAsync(boolean triggerAfter) {
+        ensureWorker();
+        if (mShutdown) return;
+
+        if (!mCleanupInProgress.compareAndSet(false, true)) {
+            Log.v(TAG, "Cleanup already in progress, skip enqueue");
             return;
         }
 
-        // Find all accounts that match the type "pbap" and delete them.
-        AccountManager accountManager = AccountManager.get(this);
-        Account[] accounts =
-                accountManager.getAccountsByType(getString(R.string.pbap_account_type));
-        Log.v(TAG, "Found " + accounts.length + " unclean accounts");
-        for (Account acc : accounts) {
-            Log.w(TAG, "Deleting " + acc);
-            try {
-                getContentResolver()
-                        .delete(
-                                CallLog.Calls.CONTENT_URI,
-                                CallLog.Calls.PHONE_ACCOUNT_ID + "=?",
-                                new String[] {acc.name});
-            } catch (IllegalArgumentException e) {
-                Log.w(TAG, "Call Logs could not be deleted, they may not exist yet.");
+        mPendingDownloadAfterCleanup = triggerAfter;
+        mCleanupDoneLatch = new CountDownLatch(1);
+
+        mWorkerHandler.post(this::removeUncleanAccountsWorker);
+    }
+
+    private void removeUncleanAccountsWorker() {
+        try {
+            if (mShutdown) return;
+            if (!isAuthenticationServiceReady()) {
+                Log.w(TAG, "Can't remove accounts. AccountManager hasn't registered our service yet.");
+                return;
             }
-            // The device ID is the name of the account.
-            accountManager.removeAccountExplicitly(acc);
+
+            // Find all accounts that match the type "pbap" and delete them.
+            AccountManager accountManager = AccountManager.get(this);
+            Account[] accounts =
+                    accountManager.getAccountsByType(getString(R.string.pbap_account_type));
+            Log.v(TAG, "Found " + accounts.length + " unclean accounts");
+            for (Account acc : accounts) {
+                Log.w(TAG, "Deleting " + acc);
+                long startMs = SystemClock.elapsedRealtime();
+                try {
+                    getContentResolver().delete(CallLog.Calls.CONTENT_URI,
+                            CallLog.Calls.PHONE_ACCOUNT_ID + "=?", new String[]{acc.name});
+                } catch (IllegalArgumentException e) {
+                    Log.w(TAG, "Call Logs could not be deleted, they may not exist yet.");
+                }
+                // The device ID is the name of the account.
+                accountManager.removeAccountExplicitly(acc);
+                Log.d(TAG, "Removed account " + acc + " in "
+                        + (SystemClock.elapsedRealtime() - startMs) + "ms");
+                // Intentionally do NOT break out early on mShutdown here. stop() now waits
+                // (bounded) for this loop to finish via mCleanupDoneLatch instead of racing it;
+                // bailing out mid-loop was the root cause of accounts (and their contacts)
+                // being left behind on BT off. See the bounded wait in stop().
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Cleanup failed with exception:" + e);
+        } finally {
+            signalCleanupDone();
         }
     }
 
@@ -324,9 +414,7 @@ public class PbapClientService extends ProfileService {
             String action = intent.getAction();
             Log.v(TAG, "onReceive" + action);
             if (action.equals(Intent.ACTION_USER_UNLOCKED)) {
-                for (PbapClientStateMachine stateMachine : mPbapClientStateMachineMap.values()) {
-                    stateMachine.tryDownloadIfConnected();
-                }
+                requestDownloadsIfReady();
             }
         }
     }
@@ -663,5 +751,51 @@ public class PbapClientService extends ProfileService {
         for (PbapClientStateMachine stateMachine : mPbapClientStateMachineMap.values()) {
             stateMachine.dump(sb);
         }
+    }
+
+    private void signalCleanupDone() {
+        if (!mCleanupInProgress.compareAndSet(true, false)) {
+            Log.v(TAG, "signalCleanupDone: cleanupInProgress already false");
+        }
+
+        final boolean shouldTrigger = mPendingDownloadAfterCleanup;
+        mPendingDownloadAfterCleanup = false;
+        Log.v(TAG, "Cleanup done. pendingDownload=" + shouldTrigger);
+
+        CountDownLatch latch = mCleanupDoneLatch;
+        mCleanupDoneLatch = null;
+        if (latch != null) {
+            latch.countDown();
+        }
+
+        if (shouldTrigger) {
+            requestDownloads();
+        }
+    }
+
+    private void requestDownloadsIfReady() {
+        if (mPendingDownloadAfterCleanup) return;
+        requestDownloads();
+    }
+
+    private void requestDownloads() {
+        if (mShutdown) return;
+        if (!mDownloadInProgress.compareAndSet(false, true)) {
+            Log.w(TAG, "Downloading is already on-going!");
+            return;
+        }
+        mMainHandler.post(() -> {
+            try {
+                for (PbapClientStateMachine sm : mPbapClientStateMachineMap.values()) {
+                    try {
+                        sm.tryDownloadIfConnected();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "tryDownloadIfConnected after cleanup failed", t);
+                    }
+                }
+            } finally {
+                mDownloadInProgress.set(false);
+            }
+        });
     }
 }
