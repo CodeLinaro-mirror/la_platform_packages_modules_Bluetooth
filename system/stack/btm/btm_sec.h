@@ -17,7 +17,7 @@
  * Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  *
  ****************************************************************************************/
 
@@ -626,6 +626,9 @@ void btm_sec_encrypt_change(uint16_t handle, tHCI_STATUS status, uint8_t encr_en
  ******************************************************************************/
 void btm_sec_connected(const RawAddress& bda, uint16_t handle, tHCI_STATUS status, uint8_t enc_mode,
                        tHCI_ROLE assigned_role = HCI_ROLE_PERIPHERAL);
+
+// Best-effort refresh of a known peer name after an outgoing BR/EDR ACL connects.
+void btm_sec_request_remote_name_refresh(const RawAddress& bda, bool locally_initiated);
 
 /*******************************************************************************
  *

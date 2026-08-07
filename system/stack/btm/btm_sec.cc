@@ -17,7 +17,7 @@
  * Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  *
  ****************************************************************************************/
 
@@ -3849,6 +3849,35 @@ void btm_sec_connected(const RawAddress& bda, uint16_t handle, tHCI_STATUS statu
     if (res != tBTM_STATUS::BTM_CMD_STARTED) {
       btm_sec_dev_rec_cback_event(p_dev_rec, res, false);
     }
+  }
+}
+
+void btm_sec_request_remote_name_refresh(const RawAddress& bda, bool locally_initiated) {
+  if (!locally_initiated) return;
+
+  tBTM_SEC_DEV_REC* p_dev_rec = btm_find_dev(bda);
+  if (p_dev_rec == nullptr || p_dev_rec->hci_handle == HCI_INVALID_HANDLE ||
+      !p_dev_rec->sec_rec.is_link_key_known() ||
+      btm_sec_cb.pairing_state != BTM_PAIR_STATE_IDLE) {
+    return;
+  }
+
+  // btm_sec_start_get_name() starts an RNR directly through the ACL shim and
+  // does not set the external RNR active flag. Do not start a refresh while
+  // any BR/EDR security procedure is in progress; this avoids competing with
+  // an existing security RNR, authentication, or encryption procedure.
+  if (p_dev_rec->sec_rec.classic_link != tSECURITY_STATE::IDLE) {
+    log::debug("Skipping remote name refresh for {} because BR/EDR security is active", bda);
+    return;
+  }
+
+  const tBTM_STATUS status =
+          get_stack_rnr_interface().BTM_ReadRemoteDeviceName(bda, nullptr, BT_TRANSPORT_BR_EDR);
+  if (status == tBTM_STATUS::BTM_BUSY) {
+    log::debug("Skipping remote name refresh for {} because an RNR is already active", bda);
+  } else if (status != tBTM_STATUS::BTM_CMD_STARTED) {
+    log::warn("Unable to start best-effort remote name refresh for {}: {}", bda,
+              btm_status_text(status));
   }
 }
 

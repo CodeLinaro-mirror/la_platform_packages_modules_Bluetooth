@@ -18,7 +18,7 @@
  *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- *  SPDX-License-Identifier: BSD-3-Clause-Clear
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
  *
  ******************************************************************************/
 
@@ -1994,6 +1994,63 @@ void BTIF_dm_report_inquiry_status_change(tBTM_INQUIRY_STATE status) {
   }
 }
 
+/*******************************************************************************
+ *
+ * Function         btif_dm_rmt_name_changed_cback
+ *
+ * Description      Persistent Remote Name notify callback.
+ *
+ *                  Fired for every completed Remote Name Request, including the
+ *                  RNR issued by the connection/security path during automatic
+ *                  reconnection of an already-bonded device. In that reconnect
+ *                  case no service discovery runs and no AUTH_CMPL is delivered
+ *                  to BTIF, so the freshly obtained name would otherwise
+ *                  dead-end in the BTM security record and the stale name would
+ *                  stay in bt_config.conf / the framework cache.
+ *
+ *                  Persists + broadcasts BT_PROPERTY_BDNAME only when the
+ *                  resolved name is non-empty AND differs from the value
+ *                  already stored; the normal pairing/discovery paths that
+ *                  already wrote the same name therefore become no-ops here.
+ *
+ * Returns          void
+ *
+ ******************************************************************************/
+static void btif_dm_rmt_name_changed_cback(const RawAddress& bd_addr,
+                                           UNUSED_ATTR DEV_CLASS dc,
+                                           BD_NAME bd_name) {
+  if (bd_name == nullptr || bd_name[0] == '\0') return;
+
+  /* Only refresh the name of devices we already know (bonded/cached); unknown
+   * devices are handled by the regular inquiry/discovery path. */
+  bt_bdname_t stored_name;
+  bt_property_t stored_prop;
+  BTIF_STORAGE_FILL_PROPERTY(&stored_prop, BT_PROPERTY_BDNAME,
+                             sizeof(bt_bdname_t), &stored_name);
+  stored_name.name[0] = '\0';
+  if (btif_storage_get_remote_device_property(&bd_addr, &stored_prop) !=
+      BT_STATUS_SUCCESS) {
+    return;
+  }
+
+  if (strncmp((const char*)stored_name.name, (const char*)bd_name,
+              sizeof(stored_name.name)) == 0) {
+    /* Name unchanged - nothing to do (keeps existing flow untouched). */
+    return;
+  }
+
+  log::info("Remote name changed for {}, refreshing BT_PROPERTY_BDNAME", bd_addr);
+
+  bt_property_t name_prop;
+  BTIF_STORAGE_FILL_PROPERTY(&name_prop, BT_PROPERTY_BDNAME,
+                             strlen((char*)bd_name), bd_name);
+  bt_status_t status =
+      btif_storage_set_remote_device_property(&bd_addr, &name_prop);
+  ASSERTC(status == BT_STATUS_SUCCESS, "failed to save updated remote name",
+          status);
+  invoke_remote_device_properties_cb(BT_STATUS_SUCCESS, bd_addr, 1, &name_prop);
+}
+
 void BTIF_dm_enable() {
   if (true) {
     btif_storage_prune_devices();
@@ -2045,6 +2102,13 @@ void BTIF_dm_enable() {
   */
   btif_storage_load_bonded_devices();
   bluetooth::bqr::EnableBtQualityReport(get_main());
+
+  /* Register a persistent Remote Name observer so that a name learned via RNR
+   * during automatic reconnection (no discovery / no AUTH_CMPL) is still
+   * reflected into BT_PROPERTY_BDNAME. The BTM callback table is cleared on
+   * every hw off, so (re)register on each enable. */
+  get_stack_rnr_interface().BTM_SecAddRmtNameNotifyCallback(&btif_dm_rmt_name_changed_cback);
+
   btif_enable_bluetooth_evt();
 }
 
@@ -2060,6 +2124,10 @@ void BTIF_dm_disable() {
     }
   }
   bluetooth::bqr::DisableBtQualityReport();
+
+  /* Paired with the registration in BTIF_dm_enable(). */
+  get_stack_rnr_interface().BTM_SecDeleteRmtNameNotifyCallback(&btif_dm_rmt_name_changed_cback);
+
   log::info("Stack device manager shutdown finished");
   future_ready(stack_manager_get_hack_future(), FUTURE_SUCCESS);
 }
