@@ -12,6 +12,10 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 package com.android.bluetooth.pbapclient;
@@ -576,9 +580,19 @@ public class PbapClientService extends ProfileService {
                         + BluetoothUuid.PBAP_PSE.toString()
                         + ")");
         if (uuid.equals(BluetoothUuid.PBAP_PSE)) {
-            stateMachine
-                    .obtainMessage(PbapClientStateMachine.MSG_SDP_COMPLETE, record)
-                    .sendToTarget();
+            if (record == null) {
+                // SDP was busy (not_ready) or failed; trigger a retry so that
+                // mPseRec will be properly populated before we attempt to download.
+                Log.w(TAG, "SDP returned null record for " + device + ", status=" + status
+                        + "; scheduling retry");
+                stateMachine
+                        .obtainMessage(PbapClientStateMachine.MSG_SDP_RETRY)
+                        .sendToTarget();
+            } else {
+                stateMachine
+                        .obtainMessage(PbapClientStateMachine.MSG_SDP_COMPLETE, record)
+                        .sendToTarget();
+            }
         }
     }
 
