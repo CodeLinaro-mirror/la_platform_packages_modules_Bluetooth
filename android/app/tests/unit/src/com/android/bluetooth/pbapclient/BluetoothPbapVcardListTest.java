@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 package com.android.bluetooth.pbapclient;
@@ -115,9 +120,23 @@ public class BluetoothPbapVcardListTest {
         InputStream fileStream =
                 mTestResources.openRawResource(
                         com.android.bluetooth.tests.R.raw.unsupported_version);
-        BluetoothPbapVcardList result =
-                new BluetoothPbapVcardList(
-                        ACCOUNT, fileStream, PbapClientConnectionHandler.VCARD_TYPE_30);
-        assertThat(result.getCount()).isEqualTo(0);
+        assertThrows(
+                IOException.class,
+                () ->
+                        new BluetoothPbapVcardList(
+                                ACCOUNT, fileStream, PbapClientConnectionHandler.VCARD_TYPE_30));
+    }
+
+    @Test
+    public void truncatedVcard_throwsIOException() {
+        assertThrows(
+                IOException.class,
+                () ->
+                        new BluetoothPbapVcardList(
+                                ACCOUNT,
+                                new ByteArrayInputStream(
+                                        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice\r\n"
+                                                .getBytes()),
+                                PbapClientConnectionHandler.VCARD_TYPE_30));
     }
 }

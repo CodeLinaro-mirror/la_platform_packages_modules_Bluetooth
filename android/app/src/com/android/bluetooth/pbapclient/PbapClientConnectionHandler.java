@@ -66,6 +66,8 @@ class PbapClientConnectionHandler extends Handler {
     static final int MSG_DISCONNECT = 2;
     static final int MSG_DOWNLOAD = 3;
 
+    private boolean mDownloadFailed;
+
     // The following constants are pulled from the Bluetooth Phone Book Access Profile specification
     // 1.1
     private static final byte[] PBAP_TARGET =
@@ -243,6 +245,7 @@ class PbapClientConnectionHandler extends Handler {
                 break;
 
             case MSG_DOWNLOAD:
+                mDownloadFailed = false;
                 mAccountCreated = addAccount();
                 if (!mAccountCreated) {
                     Log.e(TAG, "Account creation failed.");
@@ -251,17 +254,30 @@ class PbapClientConnectionHandler extends Handler {
                 if (isRepositorySupported(SUPPORTED_REPOSITORIES_FAVORITES)) {
                     downloadContacts(FAV_PATH);
                 }
-                if (isRepositorySupported(SUPPORTED_REPOSITORIES_LOCALPHONEBOOK)) {
+                if (!mDownloadFailed && isRepositorySupported(SUPPORTED_REPOSITORIES_LOCALPHONEBOOK)) {
                     downloadContacts(PB_PATH);
                 }
-                if (isRepositorySupported(SUPPORTED_REPOSITORIES_SIMCARD)) {
+                if (!mDownloadFailed && isRepositorySupported(SUPPORTED_REPOSITORIES_SIMCARD)) {
                     downloadContacts(SIM_PB_PATH);
                 }
 
-                Map<String, Integer> callCounter = new HashMap<>();
-                downloadCallLog(MCH_PATH, callCounter);
-                downloadCallLog(ICH_PATH, callCounter);
-                downloadCallLog(OCH_PATH, callCounter);
+                if (!mDownloadFailed) {
+                    Map<String, Integer> callCounter = new HashMap<>();
+                    downloadCallLog(MCH_PATH, callCounter);
+                    if (!mDownloadFailed) {
+                        downloadCallLog(ICH_PATH, callCounter);
+                    }
+                    if (!mDownloadFailed) {
+                        downloadCallLog(OCH_PATH, callCounter);
+                    }
+                }
+                if (mDownloadFailed) {
+                    Log.w(TAG, "PBAP download transaction failed; closing session");
+                    closeObexSession();
+                    closeSocket();
+                    mPbapClientStateMachine.sendMessage(
+                            PbapClientStateMachine.MSG_DOWNLOAD_FAILED);
+                }
                 break;
 
             default:
@@ -361,6 +377,18 @@ class PbapClientConnectionHandler extends Handler {
         this.getLooper().getThread().interrupt();
     }
 
+    private void closeObexSession() {
+        ClientSession session = mObexSession;
+        mObexSession = null;
+        if (session != null) {
+            try {
+                session.close();
+            } catch (IOException e) {
+                Log.w(TAG, "Error when closing OBEX session", e);
+            }
+        }
+    }
+
     private synchronized void closeSocket() {
         try {
             if (mSocket != null) {
@@ -428,8 +456,10 @@ class PbapClientConnectionHandler extends Handler {
                 Log.w(TAG, "Download contacts incomplete, index exceeded upper limit.");
             }
         } catch (IOException e) {
+            mDownloadFailed = true;
             Log.e(TAG, "Download contacts failure", e);
         } catch (IllegalArgumentException e) {
+            mDownloadFailed = true;
             Log.e(TAG, "Download contacts failure: " + e.getMessage(), e);
         } finally {
             Trace.endSection();
@@ -449,8 +479,10 @@ class PbapClientConnectionHandler extends Handler {
             processor.setResults(request.getList());
             processor.onPullComplete();
         } catch (IOException e) {
+            mDownloadFailed = true;
             Log.e(TAG, "Download call log failure", e);
         } catch (IllegalArgumentException e) {
+            mDownloadFailed = true;
             Log.e(TAG, "Download call log failure: " + e.getMessage(), e);
         } finally {
             Trace.endSection();
