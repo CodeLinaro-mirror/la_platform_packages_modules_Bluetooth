@@ -16,7 +16,7 @@
  * Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 #include <aidl/android/hardware/bluetooth/BnBluetoothHci.h>
@@ -138,11 +138,10 @@ private:
 };
 
 std::shared_ptr<HciBackend> HciBackend::CreateAidl() {
-  static const char* kBluetoothAidlHalServiceName =
-          GetHciAIDLInstance().c_str();
+  const std::string service_name = GetHciAIDLInstance();
 
-  if (AServiceManager_isDeclared(kBluetoothAidlHalServiceName)) {
-    return std::make_shared<AidlHci>(kBluetoothAidlHalServiceName);
+  if (AServiceManager_isDeclared(service_name.c_str())) {
+    return std::make_shared<AidlHci>(service_name.c_str());
   }
 
   return std::shared_ptr<HciBackend>();
