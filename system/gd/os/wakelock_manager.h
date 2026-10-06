@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
+ *
  ******************************************************************************/
 
 #pragma once
@@ -35,8 +40,9 @@ public:
   static const std::string kBtWakelockId;
 
   static WakelockManager& Get() {
-    static WakelockManager instance;
-    return instance;
+    // Leaky singleton
+    static WakelockManager* instance = new WakelockManager();
+    return *instance;
   }
 
   // The set of functions required by GD to grab wake locks. A caller with a custom wakelock
