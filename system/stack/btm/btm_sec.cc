@@ -3430,8 +3430,17 @@ void btm_sec_encrypt_change(uint16_t handle, tHCI_STATUS status, uint8_t encr_en
         /* BR/EDR is encrypted with LK that can be used to derive LE LTK */
         p_dev_rec->sec_rec.new_encryption_key_is_p256 = false;
 
+        log::verbose("disable role switch");
+        get_btm_client_interface().link_policy.BTM_block_role_switch_for(p_dev_rec->bd_addr);
         log::verbose("start SM over BR/EDR");
-        SMP_BR_PairWith(p_dev_rec->bd_addr);
+        tSMP_STATUS smp_status = SMP_BR_PairWith(p_dev_rec->bd_addr);
+        if (smp_status != SMP_STARTED) {
+          /* SMP did not start (e.g. busy with another pairing); no completion
+           * event will arrive to unblock, so undo the block now. */
+          log::warn("SMP_BR_PairWith failed ({}), re-enable role switch", smp_status);
+          get_btm_client_interface().link_policy.BTM_unblock_role_switch_for(
+              p_dev_rec->bd_addr);
+        }
       }
     }
   }
