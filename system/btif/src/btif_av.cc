@@ -370,6 +370,9 @@ public:
   bool UseLatencyMode() const { return use_latency_mode_; }
   void SetUseLatencyMode(bool use_latency_mode) { use_latency_mode_ = use_latency_mode; }
 
+  bool IsRetryConnect() const { return is_retry_connect_; }
+  void SetRetryConnect(bool v) { is_retry_connect_ = v; }
+
   void SetReconfigureStreamData(btif_av_reconfig_req_t&& req) {
     reconfig_req_ = std::make_optional<btif_av_reconfig_req_t>(std::move(req));
   }
@@ -394,6 +397,7 @@ private:
   uint16_t delay_report_;
   bool mandatory_codec_preferred_ = false;
   bool use_latency_mode_ = false;
+  bool is_retry_connect_ = false;
   std::optional<btif_av_reconfig_req_t> reconfig_req_;
 };
 
@@ -1685,6 +1689,7 @@ void BtifAvStateMachine::StateIdle::OnEnter() {
 
   peer_.SetEdr(0);
   peer_.ClearAllFlags();
+  peer_.SetRetryConnect(false);
 
   // Stop A2DP if this is the active peer
   if (peer_.IsActivePeer() || peer_.ActivePeerAddress().IsEmpty()) {
@@ -2122,6 +2127,15 @@ bool BtifAvStateMachine::StateOpening::ProcessEvent(uint32_t event, void* p_data
         log_counter_metrics_btif(
                 android::bluetooth::CodePathCounterKeyEnum::A2DP_CONNECTION_SUCCESS, 1);
       } else {
+        if (status == BTA_AV_FAIL_STREAM && peer_.SelfInitiatedConnection() &&
+            !peer_.IsRetryConnect()) {
+          peer_.SetRetryConnect(true);
+          log::warn("Peer {} : BTA_AV_OPEN_EVT FAIL_STREAM, retrying BTA_AvOpen",
+                    peer_.PeerAddress());
+          BTA_AvOpen(peer_.PeerAddress(), peer_.BtaHandle(), true,
+                     peer_.LocalUuidServiceClass());
+          break;
+        }
         if (btif_rc_is_connected_peer(peer_.PeerAddress())) {
           // Disconnect the AVRCP connection, in case the A2DP connectiton
           // failed for any reason.
