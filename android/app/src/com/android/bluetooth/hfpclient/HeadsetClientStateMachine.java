@@ -163,6 +163,9 @@ public class HeadsetClientStateMachine extends StateMachine {
     // Indicates whether audio can be routed to the device
     private boolean mAudioRouteAllowed;
 
+    private int mIndicatorCall;
+    private int mIndicatorCallSetup;
+
     private final boolean mClccPollDuringCall;
 
     public int mAudioPolicyRemoteSupported;
@@ -1020,6 +1023,8 @@ public class HeadsetClientStateMachine extends StateMachine {
             mIndicatorNetworkType = HeadsetClientHalConstants.SERVICE_TYPE_HOME;
             mIndicatorNetworkSignal = 0;
             mIndicatorBatteryLevel = 0;
+            mIndicatorCall = 0;
+            mIndicatorCallSetup = HeadsetClientHalConstants.CALLSETUP_NONE;
             mInBandRing = false;
 
             mAudioWbs = false;
@@ -1685,7 +1690,13 @@ public class HeadsetClientStateMachine extends StateMachine {
                                     event.device, oldState, mVoiceRecognitionActive);
                             break;
                         case StackEvent.EVENT_TYPE_CALL:
+                            mIndicatorCall = event.valueInt;
+                            sendMessage(QUERY_CURRENT_CALLS);
+                            break;
                         case StackEvent.EVENT_TYPE_CALLSETUP:
+                            mIndicatorCallSetup = event.valueInt;
+                            sendMessage(QUERY_CURRENT_CALLS);
+                            break;
                         case StackEvent.EVENT_TYPE_CALLHELD:
                         case StackEvent.EVENT_TYPE_RESP_AND_HOLD:
                         case StackEvent.EVENT_TYPE_CLIP:
@@ -1867,6 +1878,16 @@ public class HeadsetClientStateMachine extends StateMachine {
                         info("Audio is not allowed! Disconnect SCO.");
                         sendMessage(HeadsetClientStateMachine.DISCONNECT_AUDIO);
                         // Don't continue connecting!
+                        return;
+                    }
+
+                    // Reject spurious SCO when there is no active call or VR session.
+                    if (mIndicatorCall == 0
+                            && mIndicatorCallSetup == HeadsetClientHalConstants.CALLSETUP_NONE
+                            && mVoiceRecognitionActive
+                                    != HeadsetClientHalConstants.VR_STATE_STARTED) {
+                        warn("SCO connected with no call or VR session, disconnecting.");
+                        sendMessage(HeadsetClientStateMachine.DISCONNECT_AUDIO);
                         return;
                     }
 
