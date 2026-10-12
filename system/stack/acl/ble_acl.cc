@@ -127,7 +127,31 @@ void acl_ble_connection_fail(const tBLE_BD_ADDR& address_with_type, uint16_t /* 
     btm_ble_clear_topology_mask(BTM_BLE_STATE_INIT_BIT);
     tBLE_BD_ADDR resolved_address_with_type;
     maybe_resolve_received_address(address_with_type, &resolved_address_with_type);
-    connection_manager::on_connection_timed_out_from_shim(resolved_address_with_type.bda);
+
+    // Guard: when address resolution maps the timed-out identity address
+    // (address_with_type) to a DIFFERENT bond address (resolved_address_with_type)
+    // and that bond address already has an active ACL, this connection failure
+    // was for a spurious duplicate-connection attempt made by another subsystem
+    // (e.g., XPAN connecting to the static-random identity address while the
+    // device was already connected under its bond address).
+    //
+    // Without this guard, on_connection_timed_out_from_shim(bond_address) calls
+    // gatt_le_connect_cback(bond_address, false, TIMEOUT), which finds the live
+    // GATT TCB and tears it down via gatt_cleanup_upon_disc().  LE Audio then
+    // sees CONNECTION_STATE_DISCONNECTED and the hearing aid is reclassified
+    // from "Media device" to "Other devices".
+    const bool address_was_resolved =
+            resolved_address_with_type.bda != address_with_type.bda;
+    if (!address_was_resolved ||
+        !BTM_IsAclConnectionUp(resolved_address_with_type.bda, BT_TRANSPORT_LE)) {
+      connection_manager::on_connection_timed_out_from_shim(resolved_address_with_type.bda);
+    } else {
+      log::warn(
+              "Suppressing on_connection_timed_out_from_shim for connected "
+              "peer:{} (pending connection failed for addr:{}) – protecting "
+              "the established connection from spurious teardown",
+              resolved_address_with_type.bda, address_with_type);
+    }
     log::warn("LE connection fail peer:{} bd_addr:{} hci_status:{}", address_with_type,
               resolved_address_with_type.bda, hci_status_code_text(status));
   } else {
