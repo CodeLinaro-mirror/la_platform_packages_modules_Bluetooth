@@ -1333,7 +1333,9 @@ types::LeAudioConfigurationStrategy LeAudioDeviceGroup::GetGroupSinkStrategy() c
   if (!strategy_) {
     /* Choose the group configuration strategy based on PAC records */
     auto strategy_selector = [&, this](uint8_t direction) {
-      int expected_group_size = Size();
+      // Use the desired (CSIS) group size, consistent with
+      // IsAudioSetConfigurationSupported() and ConfigureAses().
+      int expected_group_size = DesiredSize();
       /*
       * CAP/INI/UST/BV-16-C
       * CAP/INI/UST/BV-18-C
@@ -1997,15 +1999,14 @@ bool LeAudioDeviceGroup::IsAudioSetConfigurationSupported(
     // In some tests we expect the configuration to be there even when the
     // contexts are not supported. Then we might want to configure the device
     // but use UNSPECIFIED which is always supported (but can be unavailable)
-    auto device_cnt = NumOfAvailableForDirection(direction);
-    log::debug("device_cnt: {}", device_cnt);
+    //
+    // Always use the desired (CSIS) group size, not only the connected devices
+    // (ported from A17, leaudio_always_use_group_size_to_check_audio_config).
+    auto device_cnt = DesiredSize();
+    log::debug("DesiredSize of device_cnt: {}", device_cnt);
     if (device_cnt == 0) {
-      device_cnt = DesiredSize();
-      log::debug("DesiredSize of device_cnt: {}", device_cnt);
-      if (device_cnt == 0) {
-        log::error("Device count is 0");
-        continue;
-      }
+      log::error("Device count is 0");
+      continue;
     }
 
     auto const ase_cnt = ase_confs.size();
@@ -2020,7 +2021,17 @@ bool LeAudioDeviceGroup::IsAudioSetConfigurationSupported(
     auto selected_codec_id = ase_confs[0].codec.id;
     auto required_snk_strategy = (selected_codec_id == types::LeAudioCodecIdLc3) ?
         GetGroupSinkStrategy() : FindGroupStrategyForConfig(audio_set_conf);
-    auto const strategy = utils::GetStrategyForAseConfig(ase_confs, device_cnt);
+    auto strategy = utils::GetStrategyForAseConfig(ase_confs, device_cnt);
+
+    /* device_cnt above is forced to the desired group size, so
+     * GetStrategyForAseConfig can no longer reject a single-ASE config in a
+     * multi-device group (it used to return RFU). Re-add that rejection here,
+     * but gate it on the real connected device count so a single connected
+     * earbud (which legitimately uses a single-ASE config) is not affected. */
+    if (ase_cnt == 1 && NumOfAvailableForDirection(direction) > 1) {
+      log::debug("Ase count doesn't satisfy real device number");
+      strategy = types::LeAudioConfigurationStrategy::RFU;
+    }
 
     log::debug(
             "Number of devices: {}, number of ASEs: {},  Max ASE per device: {} "
@@ -2128,8 +2139,8 @@ bool LeAudioDeviceGroup::IsAudioSetConfigurationSupported(
       required_device_cnt--;
     }
 
-    if (required_device_cnt > 0) {
-      /* Don't left any active devices if requirements are not met */
+    /* If at least one device got configured we are good to go. */
+    if (required_device_cnt == device_cnt) {
       log::debug("Could not configure all the devices for direction: {}",
                  direction == types::kLeAudioDirectionSink ? "Sink" : "Source");
       return false;
@@ -2193,8 +2204,10 @@ bool LeAudioDeviceGroup::ConfigureAses(
       continue;
     }
 
-    auto const max_required_device_cnt = NumOfAvailableForDirection(direction);
-    auto required_device_cnt = max_required_device_cnt;
+    // The config was built/validated against the desired (CSIS) group size, so
+    // use it here too; only the currently available devices get configured.
+    int max_required_device_cnt = DesiredSize();
+    int required_device_cnt = NumOfAvailableForDirection(direction);
     log::debug("Maximum {} device(s) required for {}", max_required_device_cnt, direction_str);
 
     uint8_t active_ase_cnt = 0;
