@@ -1371,6 +1371,31 @@ public class HeadsetService extends ProfileService {
     }
 
     /**
+     * Redirect a speaker volume change received from the HFP client profile to the HFP AG state
+     * machine of the given device as {@link HeadsetStateMachine#INTENT_SCO_VOLUME_CHANGED}.
+     *
+     * @param device AG-side remote device
+     * @param streamVolume volume as an {@link AudioManager#STREAM_VOICE_CALL} stream value
+     * @return true if the message was posted to the state machine
+     */
+    public boolean setVolumeFromAgClient(BluetoothDevice device, int streamVolume) {
+        synchronized (mStateMachines) {
+            HeadsetStateMachine stateMachine = mStateMachines.get(device);
+            if (stateMachine == null
+                    || stateMachine.getConnectionState() != BluetoothProfile.STATE_CONNECTED) {
+                Log.w(TAG, "setVolumeFromAgClient: " + device + " is not connected");
+                return false;
+            }
+            Intent intent = new Intent(AudioManager.ACTION_VOLUME_CHANGED);
+            intent.putExtra(
+                    AudioManager.EXTRA_VOLUME_STREAM_TYPE, AudioManager.STREAM_VOICE_CALL);
+            intent.putExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, streamVolume);
+            stateMachine.sendMessage(HeadsetStateMachine.INTENT_SCO_VOLUME_CHANGED, intent);
+            return true;
+        }
+    }
+
+    /**
      * Get the active device.
      *
      * @return the active device or null if no device is active

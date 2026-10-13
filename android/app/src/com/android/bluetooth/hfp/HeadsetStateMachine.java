@@ -2290,6 +2290,12 @@ class HeadsetStateMachine extends StateMachine {
         }
         if (volumeType == HeadsetHalConstants.VOLUME_TYPE_SPK) {
             mSpeakerVolume = volume;
+            // Redirect to the HFP client profile (SET_SPEAKER_VOLUME) through AgClientService
+            BluetoothAgClientService agClientService = HeadsetService.isDualScoEnabled()
+                    ? BluetoothAgClientService.getBluetoothAgClientService() : null;
+            if (agClientService != null && agClientService.redirectEventToClient(volume)) {
+                return;
+            }
             boolean showVolume =
                     !Flags.hfpVolumeControlProperty()
                             || com.android.bluetooth.util.SystemProperties.getBoolean(HFP_VOLUME_CONTROL_ENABLED, true);

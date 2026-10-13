@@ -586,6 +586,23 @@ public class HeadsetClientService extends ProfileService {
          mAgClientConnected = true;
     }
 
+    /**
+     * Post a speaker volume received on the HFP AG profile to the client state machine of the
+     * given device as {@link HeadsetClientStateMachine#SET_SPEAKER_VOLUME}.
+     *
+     * @param amVolume volume as an AudioManager voice call stream value
+     * @return true if the message was posted to the state machine
+     */
+    public boolean setSpeakerVolumeFromAg(BluetoothDevice device, int amVolume) {
+        HeadsetClientStateMachine sm = getStateMachine(device);
+        if (sm == null || sm.getConnectionState(device) != BluetoothProfile.STATE_CONNECTED) {
+            Log.w(TAG, "setSpeakerVolumeFromAg: " + device + " is not connected");
+            return false;
+        }
+        sm.sendMessage(HeadsetClientStateMachine.SET_SPEAKER_VOLUME, amVolume);
+        return true;
+    }
+
     public boolean getAGClientConnectionStatus() {
         return mAgClientConnected;
     }
