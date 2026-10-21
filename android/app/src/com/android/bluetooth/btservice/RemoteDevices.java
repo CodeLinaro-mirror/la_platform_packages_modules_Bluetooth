@@ -1532,7 +1532,8 @@ public class RemoteDevices {
             // Discard the device with DUMO type but being discovered in LE transport, so
             // that LE-Audio supported headset/earbuds would not display twice in the list
             if (deviceProp.getDeviceType() == BluetoothDevice.DEVICE_TYPE_DUAL
-                    && deviceProp.getDiscoveryResultType() == BluetoothDevice.DEVICE_TYPE_LE) {
+                    && deviceProp.getDiscoveryResultType() == BluetoothDevice.DEVICE_TYPE_LE
+                    && !shouldBroadcastDualModeLeAudioResult(deviceProp, btClass)) {
                 return;
             }
         }
@@ -1585,6 +1586,19 @@ public class RemoteDevices {
                 }
             }
         }
+    }
+
+    private static boolean shouldBroadcastDualModeLeAudioResult(
+            @NonNull DeviceProperties deviceProp, @NonNull BluetoothClass btClass) {
+        BluetoothDevice device = deviceProp.getDevice();
+        String name = deviceProp.getName();
+        return AdapterUtil.isDualBluetoothEnabled()
+                && !AdapterUtil.isAdapterDefault()
+                && device.getAddressType() == BluetoothDevice.ADDRESS_TYPE_PUBLIC
+                && name != null
+                && !name.isEmpty()
+                && (btClass.doesClassMatch(BluetoothClass.PROFILE_HEADSET)
+                        || btClass.doesClassMatch(BluetoothClass.PROFILE_A2DP));
     }
 
     void addressConsolidateCallback(byte[] mainAddress, byte[] secondaryAddress) {
