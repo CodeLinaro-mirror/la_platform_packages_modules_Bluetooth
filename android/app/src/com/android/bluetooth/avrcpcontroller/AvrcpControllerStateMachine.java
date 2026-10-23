@@ -581,12 +581,19 @@ class AvrcpControllerStateMachine extends StateMachine {
                         case AudioManager.AUDIOFOCUS_GAIN -> {
                             // Begin playing audio again if we paused the remote
                             if (mShouldSendPlayOnFocusRecovery) {
-                                debug("Connected: Regained focus, establishing play status");
-                                sendMessage(
-                                        MSG_AVRCP_PASSTHRU,
-                                        AvrcpControllerService.PASS_THRU_CMD_ID_PLAY);
+                                if (isPassThruAllowed(
+                                        AvrcpControllerService.PASS_THRU_CMD_ID_PLAY)) {
+                                    debug("Connected: Regained focus, establishing play status");
+                                    sendMessage(
+                                            MSG_AVRCP_PASSTHRU,
+                                            AvrcpControllerService.PASS_THRU_CMD_ID_PLAY);
+                                    mShouldSendPlayOnFocusRecovery = false;
+                                } else {
+                                    debug(
+                                            "Connected: Regained focus while HF audio is routed,"
+                                                    + " defer play recovery");
+                                }
                             }
-                            mShouldSendPlayOnFocusRecovery = false;
                         }
                         case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                             // Temporary loss of focus. Send a courtesy pause if we are playing and
@@ -630,6 +637,13 @@ class AvrcpControllerStateMachine extends StateMachine {
                 case MSG_AVRCP_PASSTHRU -> {
                     if (isPassThruAllowed(msg.arg1)) {
                         passThru(msg.arg1);
+                    } else {
+                        debug(
+                                "Connected: Passthrough command blocked while HF audio is routed,"
+                                        + " id= "
+                                        + msg.arg1
+                                        + ", key="
+                                        + AvrcpControllerUtils.passThruIdToString(msg.arg1));
                     }
                 }
                 case MSG_AVRCP_SET_REPEAT -> setRepeat(msg.arg1);
