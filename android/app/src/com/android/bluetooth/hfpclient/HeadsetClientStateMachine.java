@@ -594,15 +594,9 @@ public class HeadsetClientStateMachine extends StateMachine {
         }
 
         if (mCalls.size() > 0) {
-            // Continue polling even if not enabled until the new outgoing call is associated with
-            // a valid call on the phone. The polling would at most continue until
-            // OUTGOING_TIMEOUT_MILLI. This handles the potential scenario where the phone creates
-            // and terminates a call before the first QUERY_CURRENT_CALLS completes.
+            // Do not periodically poll CLCC while a call is active
             if (mClccPollDuringCall || (mCalls.containsKey(HF_ORIGINATED_CALL_ID))) {
-                sendMessageDelayed(
-                        QUERY_CURRENT_CALLS,
-                        mService.getResources()
-                                .getInteger(R.integer.hfp_clcc_poll_interval_during_call));
+                Log.d(TAG, "No query for calls while call is active");
             } else {
                 if (getCall(HfpClientCall.CALL_STATE_INCOMING) != null) {
                     debug("Still have incoming call; polling");
@@ -1703,15 +1697,8 @@ public class HeadsetClientStateMachine extends StateMachine {
                     break;
                 case QUERY_CURRENT_CALLS:
                     removeMessages(QUERY_CURRENT_CALLS);
-                    debug("mClccPollDuringCall=" + mClccPollDuringCall);
-                    // If there are ongoing calls periodically check their status.
-                    if (mCalls.size() > 1 && mClccPollDuringCall) {
-                        sendMessageDelayed(
-                                QUERY_CURRENT_CALLS,
-                                mService.getResources()
-                                        .getInteger(R.integer.hfp_clcc_poll_interval_during_call));
-                    } else if (mCalls.size() > 0) {
-                        sendMessageDelayed(QUERY_CURRENT_CALLS, QUERY_CURRENT_CALLS_WAIT_MILLIS);
+                    if (mCalls.size() > 0) {
+                        Log.d(TAG, "No call query to be done while call is active");
                     }
                     queryCallsStart();
                     break;
