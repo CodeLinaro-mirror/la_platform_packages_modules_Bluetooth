@@ -53,7 +53,7 @@ public final class BluetoothDatabaseU2VMigration {
     private static final int MIGRATION_STATUS_COMPLETED = 1;
 
     public static void run(Context ctx) {
-        if (!isAndroidV())
+        if (!isAndroidVOrLater())
             return;
 
         if (migrationStatus(ctx) == MIGRATION_STATUS_COMPLETED) {
@@ -237,7 +237,8 @@ public final class BluetoothDatabaseU2VMigration {
 
     private static Optional<Integer> fetchInt(Cursor cursor, String key) {
         int index = cursor.getColumnIndex(key);
-        return index >= 0 ? Optional.of(cursor.getInt(index)) : Optional.empty();
+        return (index >= 0 && !cursor.isNull(index))
+                ? Optional.of(cursor.getInt(index)) : Optional.empty();
     }
 
     private static void migrate_a2dpSupportsOptionalCodecs(Cursor cursor,
@@ -315,15 +316,15 @@ public final class BluetoothDatabaseU2VMigration {
     }
 
     @SuppressLint("AndroidFrameworkCompatChange")
-    private static boolean isAndroidV() {
+    private static boolean isAndroidVOrLater() {
         int apiLevel = Build.VERSION.SDK_INT;
         if (!"REL".equals(Build.VERSION.CODENAME))
             apiLevel++;
 
-        boolean is_v = apiLevel == Build.VERSION_CODES.VANILLA_ICE_CREAM;
+        boolean is_v_or_later = apiLevel >= Build.VERSION_CODES.VANILLA_ICE_CREAM;
 
-        if (!is_v) {
-            Log.d(TAG, "not V, apiLevel=" + apiLevel + ", codename=" + Build.VERSION.CODENAME);
+        if (!is_v_or_later) {
+            Log.d(TAG, "below V, apiLevel=" + apiLevel + ", codename=" + Build.VERSION.CODENAME);
             return false;
         }
 
