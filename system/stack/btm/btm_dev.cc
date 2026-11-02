@@ -159,18 +159,24 @@ bool BTM_SecDeleteDevice(const RawAddress& bd_addr) {
     return true;
   }
 
-  /* Invalidate bonded status */
-  p_dev_rec->sec_rec.sec_flags &= ~BTM_SEC_LINK_KEY_KNOWN;
-  p_dev_rec->sec_rec.sec_flags &= ~BTM_SEC_LE_LINK_KEY_KNOWN;
-
+  // Check if connection is active BEFORE invalidating bonded status.
+  // Clearing BTM_SEC_LINK_KEY_KNOWN while the ACL is up causes the ongoing
+  // security check (e.g. RFCOMM port open) to lose its link-key context,
+  // preventing the security callback from being resumed after the second
+  // (persistent) pairing completes — resulting in an RFCOMM MUX timeout.
   if (get_btm_client_interface().peer.BTM_IsAclConnectionUp(bd_addr, BT_TRANSPORT_LE) ||
       get_btm_client_interface().peer.BTM_IsAclConnectionUp(bd_addr, BT_TRANSPORT_BR_EDR)) {
     log::warn("Connection active for {}. Queuing device deletion for later", bd_addr);
-    // Queue the device deletion to be processed after connection is closed
-    // This prevents device record corruption when bonding arrives while connection is active
+    // Queue the device deletion to be processed after connection is closed.
+    // This prevents device record corruption when bonding arrives while
+    // connection is active.
     p_dev_rec->sec_rec.sec_flags |= BTM_SEC_PENDING_DELETE;
     return true;  // Return success to allow bonding to proceed
   }
+
+  /* Invalidate bonded status only when no active connection */
+  p_dev_rec->sec_rec.sec_flags &= ~BTM_SEC_LINK_KEY_KNOWN;
+  p_dev_rec->sec_rec.sec_flags &= ~BTM_SEC_LE_LINK_KEY_KNOWN;
 
   RawAddress bda = p_dev_rec->bd_addr;
 

@@ -4036,6 +4036,12 @@ void btm_sec_disconnected(uint16_t handle, tHCI_REASON reason, std::string comme
     log::debug("Cleaned up pending security state device:{} transport:{}", p_dev_rec->bd_addr,
                bt_transport_text(transport));
   }
+
+  // Process any pending device deletion that was deferred while the ACL was
+  // active (e.g. temporary-bond removal during an ongoing RFCOMM connection).
+  // Must be called after all security state has been cleaned up above so that
+  // BTM_SecDeleteDevice finds the device in a consistent state.
+  BTM_SecProcessPendingDelete(p_dev_rec->bd_addr);
 }
 
 void btm_sec_role_changed(tHCI_STATUS hci_status, const RawAddress& bd_addr, tHCI_ROLE new_role) {
