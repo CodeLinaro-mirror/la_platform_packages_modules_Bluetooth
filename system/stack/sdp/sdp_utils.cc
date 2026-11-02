@@ -490,13 +490,13 @@ uint16_t sdpu_get_active_ccb_cid(const RawAddress& bd_addr) {
  * Returns          returns true if any pending ccb, else false.
  *
  ******************************************************************************/
-bool sdpu_process_pend_ccb_same_cid(const tCONN_CB& ccb) {
+bool sdpu_process_pend_ccb_same_cid(uint16_t cid) {
   tCONN_CB* p_ccb = sdp_cb.ccb;
 
   // Look through each connection control block for active sdp on given remote
   for (uint16_t xx = 0; xx < SDP_MAX_CONNECTIONS; xx++, p_ccb++) {
-    if ((p_ccb->con_state == tSDP_STATE::CONN_PEND) &&
-        (p_ccb->connection_id == ccb.connection_id) && (p_ccb->con_flags & SDP_FLAGS_IS_ORIG)) {
+    if ((p_ccb->con_state == tSDP_STATE::CONN_PEND) && (p_ccb->connection_id == cid) &&
+        (p_ccb->con_flags & SDP_FLAGS_IS_ORIG)) {
       p_ccb->con_state = tSDP_STATE::CONNECTED;
       sdp_disc_connected(p_ccb);
       return true;
