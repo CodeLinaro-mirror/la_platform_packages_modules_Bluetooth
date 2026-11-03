@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package android.bluetooth;
@@ -53,6 +58,7 @@ public class SdpPseRecordTest {
         assertThat(record.getRfcommChannelNumber()).isEqualTo(rfcommChannelNumber);
         assertThat(record.getProfileVersion()).isEqualTo(profileVersion);
         assertThat(record.getSupportedFeatures()).isEqualTo(supportedFeatures);
+        assertThat(record.hasSupportedFeatures()).isTrue();
         assertThat(record.getSupportedRepositories()).isEqualTo(supportedRepositories);
         assertThat(record.getServiceName()).isEqualTo(serviceName);
     }
@@ -63,6 +69,7 @@ public class SdpPseRecordTest {
         int rfcommChannelNumber = 1;
         int profileVersion = 1;
         int supportedFeatures = 1;
+        boolean supportedFeaturesPresent = false;
         int supportedRepositories = 1;
         String serviceName = "PseRecord";
 
@@ -72,6 +79,7 @@ public class SdpPseRecordTest {
                         rfcommChannelNumber,
                         profileVersion,
                         supportedFeatures,
+                        supportedFeaturesPresent,
                         supportedRepositories,
                         serviceName);
 
@@ -88,6 +96,7 @@ public class SdpPseRecordTest {
         assertThat(recordOut.getProfileVersion()).isEqualTo(originalRecord.getProfileVersion());
         assertThat(recordOut.getSupportedFeatures())
                 .isEqualTo(originalRecord.getSupportedFeatures());
+        assertThat(recordOut.hasSupportedFeatures()).isEqualTo(supportedFeaturesPresent);
         assertThat(recordOut.getSupportedRepositories())
                 .isEqualTo(originalRecord.getSupportedRepositories());
         assertThat(recordOut.getServiceName()).isEqualTo(originalRecord.getServiceName());

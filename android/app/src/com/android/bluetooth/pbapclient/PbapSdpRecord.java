@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.bluetooth.pbapclient;
@@ -86,6 +91,11 @@ public class PbapSdpRecord {
     /** Get the supported features associated with this SDP record */
     public int getSupportedFeatures() {
         return mSdpRecord.getSupportedFeatures();
+    }
+
+    /** Returns whether the SDP record contains the PBAP Supported Features attribute. */
+    public boolean hasSupportedFeatures() {
+        return mSdpRecord.hasSupportedFeatures();
     }
 
     /** Returns true if this SDP record supports a given feature */
