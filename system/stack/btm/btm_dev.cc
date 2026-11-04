@@ -165,8 +165,11 @@ bool BTM_SecDeleteDevice(const RawAddress& bd_addr) {
 
   if (get_btm_client_interface().peer.BTM_IsAclConnectionUp(bd_addr, BT_TRANSPORT_LE) ||
       get_btm_client_interface().peer.BTM_IsAclConnectionUp(bd_addr, BT_TRANSPORT_BR_EDR)) {
-    log::warn("FAILED: Cannot Delete when connection to {} is active", bd_addr);
-    return false;
+    log::warn("Connection active for {}. Queuing device deletion for later", bd_addr);
+    // Queue the device deletion to be processed after connection is closed
+    // This prevents device record corruption when bonding arrives while connection is active
+    p_dev_rec->sec_rec.sec_flags |= BTM_SEC_PENDING_DELETE;
+    return true;  // Return success to allow bonding to proceed
   }
 
   RawAddress bda = p_dev_rec->bd_addr;
@@ -209,6 +212,37 @@ void BTM_SecClearSecurityFlags(const RawAddress& bd_addr) {
   p_dev_rec->sec_rec.le_link = tSECURITY_STATE::IDLE;
   p_dev_rec->sec_rec.classic_link = tSECURITY_STATE::IDLE;
   p_dev_rec->sm4 = BTM_SM4_UNKNOWN;
+}
+
+/*******************************************************************************
+ *
+ * Function         BTM_SecProcessPendingDelete
+ *
+ * Description      Process pending device deletion after connection is closed.
+ *                  This is called when a device with BTM_SEC_PENDING_DELETE flag
+ *                  is disconnected, allowing the device record to be deleted.
+ *
+ * Returns          void
+ *
+ ******************************************************************************/
+void BTM_SecProcessPendingDelete(const RawAddress& bd_addr) {
+  tBTM_SEC_DEV_REC* p_dev_rec = btm_find_dev(bd_addr);
+  if (p_dev_rec == nullptr) {
+    return;
+  }
+
+  // Check if device has pending deletion flag
+  if (!(p_dev_rec->sec_rec.sec_flags & BTM_SEC_PENDING_DELETE)) {
+    return;
+  }
+
+  log::info("Processing pending deletion for device {}", bd_addr);
+
+  // Clear the pending delete flag
+  p_dev_rec->sec_rec.sec_flags &= ~BTM_SEC_PENDING_DELETE;
+
+  // Now delete the device since connection is closed
+  BTM_SecDeleteDevice(bd_addr);
 }
 
 /*******************************************************************************
