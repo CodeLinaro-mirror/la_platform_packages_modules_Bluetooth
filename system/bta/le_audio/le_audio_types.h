@@ -1304,7 +1304,8 @@ struct ase {
         data_path_state(DataPathState::IDLE),
         configured_for_context_type(LeAudioContextType::UNINITIALIZED),
         is_codec_in_controller(false),
-        state(AseState::BTA_LE_AUDIO_ASE_STATE_IDLE) {}
+        state(AseState::BTA_LE_AUDIO_ASE_STATE_IDLE),
+        expected_state(AseState::BTA_LE_AUDIO_ASE_STATE_IDLE) {}
 
   struct hdl_pair hdls;
   uint8_t id;
@@ -1345,6 +1346,11 @@ struct ase {
   bool is_vsmetadata_available;
 
   AseState state;
+
+  /* Keeps the expected state sent via control point.
+   * Note: There is no expected_state after RELEASE,
+   * as it depends on the remote caching capabilities. */
+  AseState expected_state;
 };
 
 struct acs_ac_record {

@@ -1788,6 +1788,9 @@ public:
       leAudioDevice->last_ase_ctp_command_sent =
               bluetooth::le_audio::client_parser::ascs::kCtpOpcodeReceiverStopReady;
 
+      SetAseExpectedState(leAudioDevice, ases_pair.source,
+                          AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED);
+
       std::vector<uint8_t> ids = {ases_pair.source->id};
       std::vector<uint8_t> value;
 
@@ -2531,6 +2534,12 @@ private:
     ase->state = state;
   }
 
+  void SetAseExpectedState(LeAudioDevice* leAudioDevice, struct ase* ase, AseState state) {
+    log::info("{} ({}), ase_id: {}, {} -> {}", leAudioDevice->address_, leAudioDevice->group_id_,
+              ase->id, ToString(ase->expected_state), ToString(state));
+    ase->expected_state = state;
+  }
+
   LeAudioDevice* getDeviceTryingToAttachTheStream(LeAudioDeviceGroup* group) {
     /* Device which is attaching the stream is just an active device not in
      * STREAMING state and NOT in  the RELEASING state.
@@ -2693,6 +2702,7 @@ private:
         conf.codec_config = ase->codec_config.params.RawPacket();
       }
       confs.push_back(conf);
+      SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_CODEC_CONFIGURED);
 
       msg_stream << "ASE_ID " << +conf.ase_id << ",";
       if (ase->direction == bluetooth::le_audio::types::kLeAudioDirectionSink) {
@@ -3140,6 +3150,11 @@ private:
 
         SetAseState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED);
 
+        /* SINK ASE goes from STREAMING to QoS Configured when Disabling. */
+        if (ase->expected_state == AseState::BTA_LE_AUDIO_ASE_STATE_DISABLING) {
+          SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED);
+        }
+
         if (group->HaveAllActiveDevicesAsesTheSameState(
                     AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED)) {
           group->SetState(AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED);
@@ -3258,11 +3273,22 @@ private:
 
     log::assert_that(ase, "shouldn't be called without an active ASE");
     do {
+      if (ase->state != AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED) {
+        log::warn("{}, ase_id: {} not in QoS Configured state, state: {}",
+                  leAudioDevice->address_, ase->id, ToString(ase->state));
+        continue;
+      }
+      if (ase->expected_state == AseState::BTA_LE_AUDIO_ASE_STATE_ENABLING) {
+        log::warn("{}, ase_id: {} enable already sent, skipping duplicate",
+                  leAudioDevice->address_, ase->id);
+        continue;
+      }
       log::debug("device: {}, ase_id: {}, cis_id: {}, ase state: {}", leAudioDevice->address_,
                  ase->id, ase->cis_id, ToString(ase->state));
       conf.ase_id = ase->id;
       conf.metadata = ase->metadata.RawPacket();
       confs.push_back(conf);
+      SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_ENABLING);
 
       /* Below is just for log history */
       msg_stream << "ASE_ID " << +ase->id << ",";
@@ -3314,6 +3340,7 @@ private:
       log::debug("device: {}, ase_id: {}, cis_id: {}, ase state: {}", leAudioDevice->address_,
                  ase->id, ase->cis_id, ToString(ase->state));
       ids.push_back(ase->id);
+      SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_DISABLING);
 
       msg_stream << "ASE_ID " << +ase->id << ", ";
     } while ((ase = leAudioDevice->GetNextActiveAse(ase)));
@@ -3365,6 +3392,7 @@ private:
                  ase->id, ase->cis_id, ToString(ase->state));
       if (ase->state != AseState::BTA_LE_AUDIO_ASE_STATE_IDLE) {
         ids.push_back(ase->id);
+        SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_RELEASING);
         stream << "ASE_ID " << +ase->id << ",";
       } else {
         log::info("{}, ase: {} already in idle. Deactivate it", leAudioDevice->address_, ase->id);
@@ -3464,6 +3492,7 @@ private:
         validate_max_sdu_size = true;
       }
       confs.push_back(conf);
+      SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_QOS_CONFIGURED);
 
       // dir...cis_id,sdu,lat,rtn,phy,frm;;
       extra_stream << +conf.cis << "," << +conf.max_sdu << "," << +conf.max_transport_latency << ","
@@ -3614,8 +3643,12 @@ private:
 
     do {
       if (ase->direction == bluetooth::le_audio::types::kLeAudioDirectionSource) {
+        if (ase->expected_state != AseState::BTA_LE_AUDIO_ASE_STATE_ENABLING) {
+          continue;
+        }
         stream << "ASE_ID " << +ase->id << ",";
         ids.push_back(ase->id);
+        SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_STREAMING);
       }
     } while ((ase = leAudioDevice->GetNextActiveAse(ase)));
 
@@ -3665,6 +3698,11 @@ private:
                  rsp.cis_id, ase);
             }
           }
+        }
+
+        if (ase->direction == bluetooth::le_audio::types::kLeAudioDirectionSink) {
+          /* For remote Sink direction, STREAMING state is expected just after ENABLING */
+          SetAseExpectedState(leAudioDevice, ase, AseState::BTA_LE_AUDIO_ASE_STATE_STREAMING);
         }
 
         if (group->GetState() == AseState::BTA_LE_AUDIO_ASE_STATE_STREAMING) {
