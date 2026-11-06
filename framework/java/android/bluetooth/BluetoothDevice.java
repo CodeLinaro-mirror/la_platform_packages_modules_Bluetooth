@@ -1531,6 +1531,13 @@ public final class BluetoothDevice implements Parcelable, Attributable {
 
     private static IBluetooth getService(int adapterIndex) {
         synchronized (BluetoothDevice.class) {
+            IBluetooth service = sService.get(adapterIndex);
+            if (service != null && !service.asBinder().isBinderAlive()) {
+                // Clear stale binder so the next block re-binds to the current user's service.
+                // This handles the multi-user case where a process outlives the BT service it
+                // initially bound to and the onBluetoothServiceDown callback was not yet delivered.
+                sService.put(adapterIndex, null);
+            }
             if (sService.get(adapterIndex) == null) {
                 BluetoothAdapter adapter = getAdapter(adapterIndex);
                 IBluetoothManagerCallback managerCallback = sStateChangeCallback.get(adapterIndex);
@@ -1551,10 +1558,11 @@ public final class BluetoothDevice implements Parcelable, Attributable {
         public void onBluetoothServiceUp(IBinder bluetoothService)
                 throws RemoteException {
             synchronized (BluetoothDevice.class) {
-                if (sService.get(mAdapterIndex) == null) {
-                    IBluetooth service = IBluetooth.Stub.asInterface(bluetoothService);
-                    sService.put(mAdapterIndex, service);
-                }
+                // Always update to the new service. The previous conditional guard
+                // (if sService == null) could leave a stale dead-binder in place when
+                // onBluetoothServiceDown was missed during a rapid user-switch and the
+                // new user's BT service then came up while sService was still non-null.
+                sService.put(mAdapterIndex, IBluetooth.Stub.asInterface(bluetoothService));
             }
         }
 
