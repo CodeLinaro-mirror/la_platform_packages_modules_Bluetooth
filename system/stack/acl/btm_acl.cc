@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
+ *
  ******************************************************************************/
 
 /*****************************************************************************
@@ -2314,6 +2319,11 @@ bool acl_set_peer_le_features_from_handle(uint16_t hci_handle, const uint8_t* p)
 
 void on_acl_br_edr_connected(const RawAddress& bda, uint16_t handle, uint8_t enc_mode,
                              bool locally_initiated) {
+  // Reset stale disconnect reason from any prior connection so a subsequent
+  // local-host-initiated disconnect is not misreported as a security rejection,
+  // which would cause the upper layer to treat it as link-loss and auto-reconnect.
+  acl_set_disconnect_reason(HCI_SUCCESS);
+
   power_telemetry::GetInstance().LogLinkDetails(handle, bda, true, true);
   if (delayed_role_change_ != nullptr && delayed_role_change_->bd_addr == bda) {
     btm_sec_connected(bda, handle, HCI_SUCCESS, enc_mode, delayed_role_change_->new_role);
