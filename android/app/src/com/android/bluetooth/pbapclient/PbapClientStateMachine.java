@@ -86,6 +86,13 @@ class PbapClientStateMachine extends StateMachine {
     static final int MSG_CONNECTION_FAILED = 6;
     static final int MSG_CONNECTION_CLOSED = 7;
     static final int MSG_RESUME_DOWNLOAD = 8;
+    static final int MSG_DOWNLOAD_FAILED = 11;
+    private static final int MSG_RECONNECT = 12;
+
+    private static final int DOWNLOAD_RETRY_DELAY_MS = 1000;
+    private static final int DOWNLOAD_RETRY_MAX = 3;
+    private int mDownloadRetryCount;
+    private boolean mReconnectAfterDisconnect;
 
     static final int CONNECT_TIMEOUT = 10000;
     static final int DISCONNECT_TIMEOUT = 3000;
@@ -245,7 +252,14 @@ class PbapClientStateMachine extends StateMachine {
                     if (handlerThread != null) {
                         handlerThread.quitSafely();
                     }
-                    transitionTo(mDisconnected);
+                    if (mReconnectAfterDisconnect) {
+                        mReconnectAfterDisconnect = false;
+                        mConnectionHandler = null;
+                        mHandlerThread = null;
+                        sendMessageDelayed(MSG_RECONNECT, DOWNLOAD_RETRY_DELAY_MS);
+                    } else {
+                        transitionTo(mDisconnected);
+                    }
                     break;
 
                 case MSG_DISCONNECT:
@@ -261,6 +275,10 @@ class PbapClientStateMachine extends StateMachine {
                         handlerThread.quitSafely();
                     }
                     transitionTo(mDisconnected);
+                    break;
+
+                case MSG_RECONNECT:
+                    transitionTo(mConnecting);
                     break;
 
                 case MSG_RESUME_DOWNLOAD:
@@ -298,6 +316,19 @@ class PbapClientStateMachine extends StateMachine {
 
                 case MSG_RESUME_DOWNLOAD:
                     downloadIfReady();
+                    break;
+
+                case MSG_DOWNLOAD_FAILED:
+                    if (mDownloadRetryCount < DOWNLOAD_RETRY_MAX) {
+                        mDownloadRetryCount++;
+                        mReconnectAfterDisconnect = true;
+                        Log.w(TAG, "PBAP download failed, retry " + mDownloadRetryCount + "/"
+                                + DOWNLOAD_RETRY_MAX);
+                    } else {
+                        Log.e(TAG, "PBAP download retries exhausted");
+                        mReconnectAfterDisconnect = false;
+                    }
+                    transitionTo(mDisconnecting);
                     break;
 
                 default:
