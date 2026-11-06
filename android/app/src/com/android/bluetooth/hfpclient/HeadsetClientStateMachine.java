@@ -658,8 +658,11 @@ public class HeadsetClientStateMachine extends StateMachine {
                 return;
         }
 
-        if (flag == BluetoothHeadsetClient.CALL_ACCEPT_HOLD) {
-            // When unholding a call over Bluetooth make sure to route audio.
+        if (flag == BluetoothHeadsetClient.CALL_ACCEPT_HOLD
+                && mAudioState == BluetoothHeadsetClient.STATE_AUDIO_CONNECTED) {
+            // Only route HFP audio if SCO is actually up; if there is no SCO
+            // link the AUDIO_STATE_CONNECTED event will enable routing when
+            // the link is established.
             routeHfpAudio(true);
         }
 
