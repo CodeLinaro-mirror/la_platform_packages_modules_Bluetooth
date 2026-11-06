@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 #pragma once
 
@@ -36,8 +41,9 @@ public:
   bool remname_active{false}; /* State of a remote name request by external API */
   tBT_DEVICE_TYPE remname_dev_type{
           BT_DEVICE_TYPE_UNKNOWN}; /* Whether it's LE or BREDR name request */
-#define BTM_SEC_MAX_RMT_NAME_CALLBACKS 2
-  tBTM_RMT_NAME_CALLBACK* p_rmt_name_callback[BTM_SEC_MAX_RMT_NAME_CALLBACKS]{nullptr, nullptr};
+#define BTM_SEC_MAX_RMT_NAME_CALLBACKS 3
+  tBTM_RMT_NAME_CALLBACK* p_rmt_name_callback[BTM_SEC_MAX_RMT_NAME_CALLBACKS]{
+          nullptr, nullptr, nullptr};
 };
 
 }  // namespace rnr
