@@ -1318,7 +1318,11 @@ public class HeadsetClientStateMachine extends StateMachine {
 
                     int amVol = 0;
                     if (Utils.isAutomotive(mService.getApplicationContext())) {
-                        amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        if (mCarAudioManager != null) {
+                            amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        } else {
+                            amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+                        }
                     } else {
                         amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
                     }
@@ -1712,10 +1716,17 @@ public class HeadsetClientStateMachine extends StateMachine {
                                 boolean show_volume = SystemProperties.getBoolean(
                                         "bluetooth.hfp_volume_control.enabled", true);
                                 if (Utils.isAutomotive(mService.getApplicationContext())) {
-                                    mCarAudioManager.setGroupVolume(
-                                            mService.getVolumeGroupId(),
-                                            +mCommandedSpeakerVolume,
-                                            show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    if (mCarAudioManager != null) {
+                                        mCarAudioManager.setGroupVolume(
+                                                mService.getVolumeGroupId(),
+                                                +mCommandedSpeakerVolume,
+                                                show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    } else {
+                                        mAudioManager.setStreamVolume(
+                                                AudioManager.STREAM_VOICE_CALL,
+                                                +mCommandedSpeakerVolume,
+                                                show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    }
                                 } else {
                                     mAudioManager.setStreamVolume(
                                             AudioManager.STREAM_VOICE_CALL,
@@ -1896,7 +1907,11 @@ public class HeadsetClientStateMachine extends StateMachine {
                     // reset the volume to a known-default on mode switch.
                     int amVol;
                     if (Utils.isAutomotive(mService.getApplicationContext())) {
-                        amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        if (mCarAudioManager != null) {
+                            amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        } else {
+                            amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+                        }
                     } else {
                         amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
                     }
