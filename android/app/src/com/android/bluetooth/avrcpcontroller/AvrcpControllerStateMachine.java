@@ -1559,6 +1559,10 @@ class AvrcpControllerStateMachine extends StateMachine {
                         mShouldSendPlayOnFocusRecovery = false;
                     }
                     sendMessage(MSG_AVRCP_PASSTHRU, AvrcpControllerService.PASS_THRU_CMD_ID_STOP);
+                    A2dpSinkService a2dpSinkService = A2dpSinkService.getA2dpSinkService();
+                    if (a2dpSinkService != null) {
+                        a2dpSinkService.requestAudioFocus(mDevice, false);
+                    }
                 }
 
                 @Override
