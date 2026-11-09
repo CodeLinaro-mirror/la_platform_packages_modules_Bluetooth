@@ -17,7 +17,7 @@
  *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
  *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- *  SPDX-License-Identifier: BSD-3-Clause-Clear
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
  *
  ******************************************************************************/
 
@@ -1242,7 +1242,7 @@ void bta_av_conn_chg(tBTA_AV_DATA* p_data) {
   bool chk_restore = false;
 
   /* Validate array index*/
-  if (index < BTA_AV_NUM_STRS) {
+  if ((index >= 0) && (index < BTA_AV_NUM_STRS)) {
     p_scb = p_cb->p_scb[index];
   }
   mask = BTA_AV_HNDL_TO_MSK(index);
@@ -2065,7 +2065,8 @@ void bta_av_rc_disc_done_all(tBTA_AV_DATA* /* p_data */) {
     log::error("WRONG MASK A2dp not connect");
   } else {
     /* Validate array index*/
-    if (((p_cb->disc & BTA_AV_HNDL_MSK) - 1) < BTA_AV_NUM_STRS) {
+    if ((((p_cb->disc & BTA_AV_HNDL_MSK) - 1) < BTA_AV_NUM_STRS) &&
+        (((p_cb->disc & BTA_AV_HNDL_MSK) - 1) >= 0)) {
       log::verbose("wrong data bta_av_rc_disc_done disc:x{:x}", p_cb->disc);
       p_scb = p_cb->p_scb[(p_cb->disc & BTA_AV_HNDL_MSK) - 1];
     }
@@ -2256,7 +2257,8 @@ void bta_av_rc_disc_done(tBTA_AV_DATA* p_data) {
     rc_handle = p_cb->disc & (~BTA_AV_CHNL_MSK);
   } else {
     /* Validate array index*/
-    if (((p_cb->disc & BTA_AV_HNDL_MSK) - 1) < BTA_AV_NUM_STRS) {
+    if ((((p_cb->disc & BTA_AV_HNDL_MSK) - 1) < BTA_AV_NUM_STRS) &&
+        (((p_cb->disc & BTA_AV_HNDL_MSK) - 1) >= 0)) {
       p_scb = p_cb->p_scb[(p_cb->disc & BTA_AV_HNDL_MSK) - 1];
     }
     if (p_scb) {
@@ -2603,7 +2605,13 @@ void bta_av_rc_disc(uint8_t disc) {
       peer_addr = p_cb->lcb[p_cb->rcb[rc_handle].lidx - 1].addr;
     }
   } else {
-    hdi = (disc & BTA_AV_HNDL_MSK) - 1;
+    uint8_t masked = disc & BTA_AV_HNDL_MSK;
+    /* Validate array index: masked == 0 would underflow hdi (uint8_t) */
+    if (masked == 0 || (masked - 1) >= BTA_AV_NUM_STRS) {
+      log::error("invalid disc handle:0x{:x}", disc);
+      return;
+    }
+    hdi = masked - 1;
     p_scb = p_cb->p_scb[hdi];
 
     if (p_scb) {
