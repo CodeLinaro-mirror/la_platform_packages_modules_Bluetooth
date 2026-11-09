@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
+ */
 package com.android.bluetooth.pbapclient;
 
 import android.content.ContentProviderOperation;
@@ -50,6 +56,12 @@ public class PhonebookPullRequest extends PullRequest {
         Log.v(TAG, "onPullComplete with " + mEntries.size() + " count.");
 
         try {
+            if (!ContentProviderGate.awaitProviderAvailable(
+                    mContext, ContactsContract.AUTHORITY, 5, 250, TAG)) {
+                Log.w(TAG, "Contacts provider unavailable, skipping phonebook batch sync.");
+                return;
+            }
+
             ContentResolver contactsProvider = mContext.getContentResolver();
             ArrayList<ContentProviderOperation> insertOperations = new ArrayList<>();
             // Group insert operations together to minimize inter process communication and improve
@@ -80,7 +92,10 @@ public class PhonebookPullRequest extends PullRequest {
                 insertOperations.clear();
             }
             Log.v(TAG, "Sync complete: add=" + mEntries.size());
-        } catch (OperationApplicationException | RemoteException | NumberFormatException e) {
+        } catch (OperationApplicationException
+                | RemoteException
+                | NumberFormatException
+                | SecurityException e) {
             Log.e(TAG, "Exception occurred while processing phonebook pull: ", e);
         } finally {
             complete = true;
