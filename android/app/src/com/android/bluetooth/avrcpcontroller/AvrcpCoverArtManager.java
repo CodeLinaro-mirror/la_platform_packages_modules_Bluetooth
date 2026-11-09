@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 package com.android.bluetooth.avrcpcontroller;
@@ -52,6 +57,7 @@ public class AvrcpCoverArtManager {
     private final AvrcpCoverArtStorage mCoverArtStorage;
     private final Callback mCallback;
     private final String mDownloadScheme;
+    private volatile boolean mShutdown = false;
 
     /**
      * An object representing an image download event. Contains the information necessary to
@@ -206,6 +212,7 @@ public class AvrcpCoverArtManager {
      */
     public synchronized void cleanup() {
         debug("Clean up and shutdown");
+        mShutdown = true;
         for (BluetoothDevice device : mClients.keySet()) {
             disconnect(device);
         }
@@ -412,11 +419,13 @@ public class AvrcpCoverArtManager {
                 mService.getCurrentMetadataIfNoCoverArt(mDevice);
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 AvrcpBipClient client = getClient(mDevice);
-                boolean shouldReconnect = (client != null);
+                boolean shouldReconnect = (client != null) && !mShutdown;
                 disconnect(mDevice);
                 if (shouldReconnect) {
                     debug("Disconnect was not expected by us. Attempt to reconnect.");
                     connect(mDevice, client.getL2capPsm());
+                } else if (mShutdown) {
+                    debug("Disconnect during shutdown, skipping reconnect for " + mDevice);
                 }
             }
         }
