@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 /*
@@ -76,6 +81,7 @@ class PbapClientStateMachine extends StateMachine {
     // Messages for handling connect/disconnect requests.
     private static final int MSG_DISCONNECT = 2;
     static final int MSG_SDP_COMPLETE = 9;
+    static final int MSG_SDP_RETRY = 10; // SDP returned null record; retry sdpSearch
 
     // Messages for handling error conditions.
     private static final int MSG_CONNECT_TIMEOUT = 3;
@@ -96,6 +102,9 @@ class PbapClientStateMachine extends StateMachine {
 
     static final int CONNECT_TIMEOUT = 10000;
     static final int DISCONNECT_TIMEOUT = 3000;
+
+    private static final int SDP_RETRY_MAX = 3;
+    private static final int SDP_RETRY_DELAY_MS = 1000;
 
     private final Object mLock;
     private State mDisconnected;
@@ -155,11 +164,14 @@ class PbapClientStateMachine extends StateMachine {
 
     class Connecting extends State {
 
+        private int mSdpRetryCount = 0;
+
         @Override
         public void enter() {
             Log.d(TAG, "Enter Connecting: " + getCurrentMessage().what);
             onConnectionStateChanged(
                     mCurrentDevice, mMostRecentState, BluetoothProfile.STATE_CONNECTING);
+            mSdpRetryCount = 0;
             mCurrentDevice.sdpSearch(BluetoothUuid.PBAP_PSE);
             mMostRecentState = BluetoothProfile.STATE_CONNECTING;
 
@@ -213,6 +225,25 @@ class PbapClientStateMachine extends StateMachine {
                         connectionHandler
                                 .obtainMessage(PbapClientConnectionHandler.MSG_CONNECT, message.obj)
                                 .sendToTarget();
+                    }
+                    break;
+
+                case MSG_SDP_RETRY:
+                    if (mSdpRetryCount < SDP_RETRY_MAX) {
+                        mSdpRetryCount++;
+                        Log.w(TAG, "SDP not_ready, retry " + mSdpRetryCount + "/" + SDP_RETRY_MAX
+                                + " for " + mCurrentDevice);
+                        sendMessageDelayed(MSG_SDP_RETRY, SDP_RETRY_DELAY_MS);
+                        mCurrentDevice.sdpSearch(BluetoothUuid.PBAP_PSE);
+                    } else {
+                        Log.e(TAG, "SDP retry exhausted for " + mCurrentDevice
+                                + ", proceeding with null PSE record");
+                        PbapClientConnectionHandler connHandler = mConnectionHandler;
+                        if (connHandler != null) {
+                            connHandler
+                                    .obtainMessage(PbapClientConnectionHandler.MSG_CONNECT, null)
+                                    .sendToTarget();
+                        }
                     }
                     break;
 
