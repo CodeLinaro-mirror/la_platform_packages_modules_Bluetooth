@@ -1510,6 +1510,15 @@ tBTM_STATUS btm_sec_l2cap_access_req_by_requirement(const RawAddress& bd_addr,
              btm_dev_encrypted(p_device))) {
           rc = tBTM_STATUS::BTM_SUCCESS;
         }
+        /* Another service's authentication/encryption is in progress on this
+         * link (as in btm_sec_mx_access_request). Wait for it before sending
+         * the L2CAP Connection Request, otherwise e.g. RFCOMM (no L2CAP level
+         * security) goes out on a not yet encrypted SM4 link and the peer
+         * starts its own security procedure, causing LMP transaction collision */
+        if (p_device->sec_rec.classic_link != tSECURITY_STATE::IDLE) {
+          log::debug("A pending security procedure in progress");
+          rc = tBTM_STATUS::BTM_CMD_STARTED;
+        }
       } else {
         if (((security_required & BTM_SEC_IN_FLAGS) == 0) ||
             (((security_required & BTM_SEC_IN_FLAGS) == BTM_SEC_IN_AUTHENTICATE) &&
