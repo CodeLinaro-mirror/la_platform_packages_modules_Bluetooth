@@ -675,13 +675,6 @@ static void process_service_attr_req(tCONN_CB* p_ccb, uint16_t trans_num,
       } else if (rem_len <
                  attr_len) /* Not enough space for attr... so add partially */
       {
-        if (attr_len >= SDP_MAX_ATTR_LEN) {
-          log::error("SDP attr too big: max_list_len={},attr_len={}",
-                     max_list_len, attr_len);
-          sdpu_build_n_send_error(p_ccb, trans_num, SDP_NO_RESOURCES, NULL);
-          return;
-        }
-
         /* add the partial attribute if possible */
         p_rsp = sdpu_build_partial_attrib_entry(
             p_rsp, p_attr, (uint16_t)rem_len, &p_ccb->cont_info.attr_offset);
@@ -1088,13 +1081,6 @@ static void process_service_search_attr_req(tCONN_CB* p_ccb, uint16_t trans_num,
         } else if (rem_len <
                    attr_len) /* Not enough space for attr... so add partially */
         {
-          if (attr_len >= SDP_MAX_ATTR_LEN) {
-            log::error("SDP attr too big: max_list_len={},attr_len={}",
-                       max_list_len, attr_len);
-            sdpu_build_n_send_error(p_ccb, trans_num, SDP_NO_RESOURCES, NULL);
-            return;
-          }
-
           /* add the partial attribute if possible */
           p_rsp = sdpu_build_partial_attrib_entry(
               p_rsp, p_attr, (uint16_t)rem_len, &p_ccb->cont_info.attr_offset);
