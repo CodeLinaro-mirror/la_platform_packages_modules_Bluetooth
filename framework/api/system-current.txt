@@ -1353,11 +1353,46 @@ package android.bluetooth {
 
   public static final class BluetoothQualityReport.BqrVsQualityMonitor implements android.os.Parcelable {
     method public int describeContents();
+    method public int getAgcGainChain0();
+    method public int getAgcGainChain1();
+    method public int getBfStateForReTx();
+    method public int getBfStateForTx();
+    method public int getConnectionState();
     method public long getCrcErrorCount();
+    method public long getCrcErrorCountBasicRate();
+    method public long getCrcErrorCountEdr2Mbps();
+    method public long getCrcErrorCountEdr3Mbps();
+    method public long getCrcErrorCountQhsP2();
+    method public long getCrcErrorCountQhsP3();
+    method public long getCrcErrorCountQhsP4();
+    method public long getCrcErrorCountQhsP5();
+    method public long getCrcErrorCountQhsP6();
     method public long getDecryptErrorCount();
+    method public int getDigiAgcGainChain0();
+    method public int getDigiAgcGainChain1();
+    method public int getDivStateForReTx();
+    method public int getDivStateForTx();
+    method public long getHecErrorCount();
     method public long getLastActiveStartTimestamp();
     method public long getLastSniffStartTimestamp();
+    method public long getNativeClock();
+    method public int getOverallLinkQuality();
     method public int getPowerLevelInDbm();
+    method public int getPreferredRate();
+    method public int getReTxPowerChain0();
+    method public int getReTxPowerChain1();
+    method public int getRssiChain0();
+    method public int getRssiChain1();
+    method public int getRxLinkQuality();
+    method public int getRxMrcStatus();
+    method public long getTotalTxPkts();
+    method public long getTotalTxPktsBeamforming();
+    method public long getTotalTxPktsChain0();
+    method public long getTotalTxPktsChain1();
+    method public long getTotalTxPktsEpa();
+    method public int getTxLinkQuality();
+    method public int getTxPowerChain0();
+    method public int getTxPowerChain1();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.bluetooth.BluetoothQualityReport.BqrVsQualityMonitor> CREATOR;
   }

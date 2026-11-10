@@ -410,11 +410,17 @@ public final class BluetoothQualityReport implements Parcelable {
 
         mBqrCommon = new BqrCommon(rawData, 0, versionSupported);
         int id = mBqrCommon.getQualityReportId();
-        if (id == QUALITY_REPORT_ID_MONITOR) return;
-
         int vsPartOffset = -1;
         if (REPORT_IDS_WITH_COMMON_PART.contains(id)) {
             vsPartOffset = getBqrCommonLength(versionSupported);
+        }
+
+        if (id == QUALITY_REPORT_ID_MONITOR) {
+           if(versionSupported == BQR_VERSION_7_0 && rawData.length > vsPartOffset)
+             mBqrVsQualityMonitor = new BqrVsQualityMonitor(rawData, vsPartOffset, versionSupported);
+           else
+             return;
+           return;
         }
         if (id == QUALITY_REPORT_ID_APPROACH_LSTO) {
             mBqrVsLsto = new BqrVsLsto(rawData, vsPartOffset);
@@ -477,7 +483,7 @@ public final class BluetoothQualityReport implements Parcelable {
             // beyond the 55-byte common section. A non-extended MONITOR event from a
             // QC BQR5 controller may be exactly 55 bytes and carry no extra payload.
             if (rawData.length > vsPartOffset) {
-                mBqrVsQualityMonitor = new BqrVsQualityMonitor(rawData, vsPartOffset);
+                mBqrVsQualityMonitor = new BqrVsQualityMonitor(rawData, vsPartOffset, versionSupported);
             }
         } else if (!vendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
             return;
@@ -516,10 +522,11 @@ public final class BluetoothQualityReport implements Parcelable {
         mBqrCommon = new BqrCommon(in);
         int id = mBqrCommon.getQualityReportId();
 
-        if (mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            mBqrVsQualityMonitor = new BqrVsQualityMonitor(in);
-        } else if (!mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            return;
+        if (id == QUALITY_REPORT_ID_MONITOR) {
+            if (mVendorBqr5 || mVersionSupported == BQR_VERSION_7_0)
+                mBqrVsQualityMonitor = new BqrVsQualityMonitor(in);
+            else
+                return;
         } else if (id == QUALITY_REPORT_ID_APPROACH_LSTO) {
             mBqrVsLsto = new BqrVsLsto(in);
         } else if (id == QUALITY_REPORT_ID_A2DP_CHOPPY) {
@@ -713,7 +720,7 @@ public final class BluetoothQualityReport implements Parcelable {
 
         switch (id) {
             case QUALITY_REPORT_ID_MONITOR:
-                if (mVendorBqr5) {
+                if (mVendorBqr5 || mVersionSupported == BQR_VERSION_7_0) {
                     return mBqrVsQualityMonitor;
                 } else {
                     return mBqrCommon;
@@ -779,10 +786,11 @@ public final class BluetoothQualityReport implements Parcelable {
         mBqrCommon.writeToParcel(out, flags);
         int id = mBqrCommon.getQualityReportId();
 
-        if (mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            mBqrVsQualityMonitor.writeToParcel(out, flags);
-        } else if (!mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            return;
+        if (id == QUALITY_REPORT_ID_MONITOR) {
+            if (mVendorBqr5 || mVersionSupported == BQR_VERSION_7_0)
+                mBqrVsQualityMonitor.writeToParcel(out, flags);
+            else
+                return;
         } else if (id == QUALITY_REPORT_ID_APPROACH_LSTO) {
             mBqrVsLsto.writeToParcel(out, flags);
         } else if (id == QUALITY_REPORT_ID_A2DP_CHOPPY) {
@@ -836,10 +844,11 @@ public final class BluetoothQualityReport implements Parcelable {
                         + "\n";
 
         int id = mBqrCommon.getQualityReportId();
-        if (mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            str = str + mBqrVsQualityMonitor + "\n}";
-        } else if (!mVendorBqr5 && id == QUALITY_REPORT_ID_MONITOR) {
-            str = str + "}";
+        if (id == QUALITY_REPORT_ID_MONITOR) {
+            if (mVendorBqr5 || mVersionSupported == BQR_VERSION_7_0)
+                str = str + mBqrVsQualityMonitor + "\n}";
+            else
+                str = str + "}";
         } else if (id == QUALITY_REPORT_ID_APPROACH_LSTO) {
             str = str + mBqrVsLsto + "\n}";
         } else if (id == QUALITY_REPORT_ID_A2DP_CHOPPY) {
@@ -4583,8 +4592,44 @@ public static final class BqrControllerHealth implements Parcelable {
         private final long mDecryptErrorCount;
         private final long mLastSniffStartTimestamp;
         private final long mLastActiveStartTimestamp;
+        private final long mcrcErrorCountBasicRate;
+        private final long mcrcErrorCountEdr2Mbps;
+        private final long mcrcErrorCountEdr3Mbps;
+        private final long mCrcErrorCountQhsP2;
+        private final long mCrcErrorCountQhsP3;
+        private final long mCrcErrorCountQhsP4;
+        private final long mCrcErrorCountQhsP5;
+        private final long mCrcErrorCountQhsP6;
+        private final long mHecErrorCount;
+        private final int mConnectionState;
+        private final long mNativeClock;
+        private final int mPreferredRate;
+        //v7 vendor params
+        private final int mRssiChain0;
+        private final int mRssiChain1;
+        private final int mTxPowerChain0;
+        private final int mTxPowerChain1;
+        private final int mReTxPowerChain0;
+        private final int mReTxPowerChain1;
+        private final int mBfStateForTx;
+        private final int mBfStateForReTx;
+        private final int mDivStateForTx;
+        private final int mDivStateForReTx;
+        private final long mTotalTxPkts;
+        private final long mTotalTxPktsChain0;
+        private final long mTotalTxPktsChain1;
+        private final long mTotalTxPktsEpa;
+        private final long mTotalTxPktsBeamforming;
+        private final int mAgcGainChain0;
+        private final int mAgcGainChain1;
+        private final int mDigiAgcGainChain0;
+        private final int mDigiAgcGainChain1;
+        private final int mOverallLinkQuality;
+        private final int mTxLinkQuality;
+        private final int mRxLinkQuality;
+        private final int mRxMrcStatus;
 
-        private BqrVsQualityMonitor(byte[] rawData, int offset) {
+        private BqrVsQualityMonitor(byte[] rawData, int offset, int versionSupported) {
             if (rawData == null || rawData.length <= offset) {
                 throw new IllegalArgumentException(TAG + ": BQR raw data length is abnormal.");
             }
@@ -4598,6 +4643,56 @@ public static final class BqrControllerHealth implements Parcelable {
             mDecryptErrorCount = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
             mLastSniffStartTimestamp = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
             mLastActiveStartTimestamp = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+            if (versionSupported >= BQR_VERSION_7_0) {
+                mcrcErrorCountBasicRate = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mcrcErrorCountEdr2Mbps = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mcrcErrorCountEdr3Mbps = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mCrcErrorCountQhsP2 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mCrcErrorCountQhsP3 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mCrcErrorCountQhsP4 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mCrcErrorCountQhsP5 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mCrcErrorCountQhsP6 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mHecErrorCount = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mConnectionState = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mNativeClock = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mPreferredRate = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mRssiChain0 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mRssiChain1 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mTxPowerChain0 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mTxPowerChain1 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mReTxPowerChain0 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mReTxPowerChain1 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mBfStateForTx = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mBfStateForReTx = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mDivStateForTx = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mDivStateForReTx = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mTotalTxPkts = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mTotalTxPktsChain0 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mTotalTxPktsChain1 = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mTotalTxPktsEpa = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mTotalTxPktsBeamforming = bqrBuf.remaining() >= 4 ? bqrBuf.getInt() & 0xFFFFFFFFL : 0;
+                mAgcGainChain0 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mAgcGainChain1 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mDigiAgcGainChain0 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mDigiAgcGainChain1 = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mOverallLinkQuality = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mTxLinkQuality = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mRxLinkQuality = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+                mRxMrcStatus = bqrBuf.remaining() >= 1 ? bqrBuf.get() & 0xFF : 0;
+            } else {
+                mcrcErrorCountBasicRate = 0; mcrcErrorCountEdr2Mbps = 0; mcrcErrorCountEdr3Mbps = 0;
+                mCrcErrorCountQhsP2 = 0; mCrcErrorCountQhsP3 = 0; mCrcErrorCountQhsP4 = 0;
+                mCrcErrorCountQhsP5 = 0; mCrcErrorCountQhsP6 = 0; mHecErrorCount = 0;
+                mConnectionState = 0; mNativeClock = 0; mPreferredRate = 0;
+                mRssiChain0 = 0; mRssiChain1 = 0; mTxPowerChain0 = 0; mTxPowerChain1 = 0;
+                mReTxPowerChain0 = 0; mReTxPowerChain1 = 0; mBfStateForTx = 0;
+                mBfStateForReTx = 0; mDivStateForTx = 0; mDivStateForReTx = 0;
+                mTotalTxPkts = 0; mTotalTxPktsChain0 = 0; mTotalTxPktsChain1 = 0;
+                mTotalTxPktsEpa = 0; mTotalTxPktsBeamforming = 0;
+                mAgcGainChain0 = 0; mAgcGainChain1 = 0; mDigiAgcGainChain0 = 0;
+                mDigiAgcGainChain1 = 0; mOverallLinkQuality = 0; mTxLinkQuality = 0;
+                mRxLinkQuality = 0; mRxMrcStatus = 0;
+            }
         }
 
         private BqrVsQualityMonitor(Parcel in) {
@@ -4606,6 +4701,41 @@ public static final class BqrControllerHealth implements Parcelable {
             mDecryptErrorCount = in.readLong();
             mLastSniffStartTimestamp = in.readLong();
             mLastActiveStartTimestamp = in.readLong();
+            mcrcErrorCountBasicRate = in.readLong();
+            mcrcErrorCountEdr2Mbps = in.readLong();
+            mcrcErrorCountEdr3Mbps = in.readLong();
+            mCrcErrorCountQhsP2 = in.readLong();
+            mCrcErrorCountQhsP3 = in.readLong();
+            mCrcErrorCountQhsP4 = in.readLong();
+            mCrcErrorCountQhsP5 = in.readLong();
+            mCrcErrorCountQhsP6 = in.readLong();
+            mHecErrorCount = in.readLong();
+            mConnectionState = in.readInt();
+            mNativeClock = in.readLong();
+            mPreferredRate = in.readInt();
+            mRssiChain0 = in.readInt();
+            mRssiChain1 = in.readInt();
+            mTxPowerChain0 = in.readInt();
+            mTxPowerChain1 = in.readInt();
+            mReTxPowerChain0 = in.readInt();
+            mReTxPowerChain1 = in.readInt();
+            mBfStateForTx = in.readInt();
+            mBfStateForReTx = in.readInt();
+            mDivStateForTx = in.readInt();
+            mDivStateForReTx = in.readInt();
+            mTotalTxPkts = in.readLong();
+            mTotalTxPktsChain0 = in.readLong();
+            mTotalTxPktsChain1 = in.readLong();
+            mTotalTxPktsEpa = in.readLong();
+            mTotalTxPktsBeamforming = in.readLong();
+            mAgcGainChain0 = in.readInt();
+            mAgcGainChain1 = in.readInt();
+            mDigiAgcGainChain0 = in.readInt();
+            mDigiAgcGainChain1 = in.readInt();
+            mOverallLinkQuality = in.readInt();
+            mTxLinkQuality = in.readInt();
+            mRxLinkQuality = in.readInt();
+            mRxMrcStatus = in.readInt();
         }
 
         /** @hide */
@@ -4635,6 +4765,181 @@ public static final class BqrControllerHealth implements Parcelable {
 
         /** @hide */
         @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountBasicRate() { return mcrcErrorCountBasicRate; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountEdr2Mbps() { return mcrcErrorCountEdr2Mbps; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountEdr3Mbps() { return mcrcErrorCountEdr3Mbps; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountQhsP2() { return mCrcErrorCountQhsP2; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountQhsP3() { return mCrcErrorCountQhsP3; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountQhsP4() { return mCrcErrorCountQhsP4; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountQhsP5() { return mCrcErrorCountQhsP5; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getCrcErrorCountQhsP6() { return mCrcErrorCountQhsP6; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getHecErrorCount() { return mHecErrorCount; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getConnectionState() { return mConnectionState; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getNativeClock() { return mNativeClock; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getPreferredRate() { return mPreferredRate; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getRssiChain0() { return mRssiChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getRssiChain1() { return mRssiChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getTxPowerChain0() { return mTxPowerChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getTxPowerChain1() { return mTxPowerChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getReTxPowerChain0() { return mReTxPowerChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getReTxPowerChain1() { return mReTxPowerChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getBfStateForTx() { return mBfStateForTx; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getBfStateForReTx() { return mBfStateForReTx; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getDivStateForTx() { return mDivStateForTx; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getDivStateForReTx() { return mDivStateForReTx; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getTotalTxPkts() { return mTotalTxPkts; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getTotalTxPktsChain0() { return mTotalTxPktsChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getTotalTxPktsChain1() { return mTotalTxPktsChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getTotalTxPktsEpa() { return mTotalTxPktsEpa; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public long getTotalTxPktsBeamforming() { return mTotalTxPktsBeamforming; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getAgcGainChain0() { return mAgcGainChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getAgcGainChain1() { return mAgcGainChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getDigiAgcGainChain0() { return mDigiAgcGainChain0; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getDigiAgcGainChain1() { return mDigiAgcGainChain1; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getOverallLinkQuality() { return mOverallLinkQuality; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getTxLinkQuality() { return mTxLinkQuality; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getRxLinkQuality() { return mRxLinkQuality; }
+
+        /** @hide */
+        @SystemApi
+        @SuppressLint("UnflaggedApi")
+        public int getRxMrcStatus() { return mRxMrcStatus; }
+
+        /** @hide */
+        @SystemApi
         @Override
         @SuppressLint("UnflaggedApi")
         public int describeContents() { return 0; }
@@ -4649,6 +4954,41 @@ public static final class BqrControllerHealth implements Parcelable {
             dest.writeLong(mDecryptErrorCount);
             dest.writeLong(mLastSniffStartTimestamp);
             dest.writeLong(mLastActiveStartTimestamp);
+            dest.writeLong(mcrcErrorCountBasicRate);
+            dest.writeLong(mcrcErrorCountEdr2Mbps);
+            dest.writeLong(mcrcErrorCountEdr3Mbps);
+            dest.writeLong(mCrcErrorCountQhsP2);
+            dest.writeLong(mCrcErrorCountQhsP3);
+            dest.writeLong(mCrcErrorCountQhsP4);
+            dest.writeLong(mCrcErrorCountQhsP5);
+            dest.writeLong(mCrcErrorCountQhsP6);
+            dest.writeLong(mHecErrorCount);
+            dest.writeInt(mConnectionState);
+            dest.writeLong(mNativeClock);
+            dest.writeInt(mPreferredRate);
+            dest.writeInt(mRssiChain0);
+            dest.writeInt(mRssiChain1);
+            dest.writeInt(mTxPowerChain0);
+            dest.writeInt(mTxPowerChain1);
+            dest.writeInt(mReTxPowerChain0);
+            dest.writeInt(mReTxPowerChain1);
+            dest.writeInt(mBfStateForTx);
+            dest.writeInt(mBfStateForReTx);
+            dest.writeInt(mDivStateForTx);
+            dest.writeInt(mDivStateForReTx);
+            dest.writeLong(mTotalTxPkts);
+            dest.writeLong(mTotalTxPktsChain0);
+            dest.writeLong(mTotalTxPktsChain1);
+            dest.writeLong(mTotalTxPktsEpa);
+            dest.writeLong(mTotalTxPktsBeamforming);
+            dest.writeInt(mAgcGainChain0);
+            dest.writeInt(mAgcGainChain1);
+            dest.writeInt(mDigiAgcGainChain0);
+            dest.writeInt(mDigiAgcGainChain1);
+            dest.writeInt(mOverallLinkQuality);
+            dest.writeInt(mTxLinkQuality);
+            dest.writeInt(mRxLinkQuality);
+            dest.writeInt(mRxMrcStatus);
         }
 
         /** @hide */
@@ -4666,13 +5006,49 @@ public static final class BqrControllerHealth implements Parcelable {
 
         @Override
         public String toString() {
-            return "  BqrVsQualityMonitor: {\n"
-                    + "    mPowerLevelInDbm: " + mPowerLevelInDbm
-                    + ", mCrcErrorCount: " + mCrcErrorCount
-                    + ", mDecryptErrorCount: " + mDecryptErrorCount
-                    + ", mLastSniffStartTimestamp: " + mLastSniffStartTimestamp
-                    + ", mLastActiveStartTimestamp: " + mLastActiveStartTimestamp
-                    + "\n  }";
+            StringBuilder sb = new StringBuilder("  BqrVsQualityMonitor: {\n")
+                    .append("    mPowerLevelInDbm: ").append(mPowerLevelInDbm)
+                    .append(", mCrcErrorCount: ").append(mCrcErrorCount)
+                    .append(", mDecryptErrorCount: ").append(mDecryptErrorCount)
+                    .append(", mLastSniffStartTimestamp: ").append(mLastSniffStartTimestamp)
+                    .append(", mLastActiveStartTimestamp: ").append(mLastActiveStartTimestamp)
+                    .append(",\n  mcrcErrorCountBasicRate: ").append(mcrcErrorCountBasicRate)
+                    .append(", mcrcErrorCountEdr2Mbps: ").append(mcrcErrorCountEdr2Mbps)
+                    .append(", mcrcErrorCountEdr3Mbps: ").append(mcrcErrorCountEdr3Mbps)
+                    .append(", mCrcErrorCountQhsP2: ").append(mCrcErrorCountQhsP2)
+                    .append(", mCrcErrorCountQhsP3: ").append(mCrcErrorCountQhsP3)
+                    .append(",\n  mCrcErrorCountQhsP4: ").append(mCrcErrorCountQhsP4)
+                    .append(", mCrcErrorCountQhsP5: ").append(mCrcErrorCountQhsP5)
+                    .append(", mCrcErrorCountQhsP6: ").append(mCrcErrorCountQhsP6)
+                    .append(", mHecErrorCount: ").append(mHecErrorCount)
+                    .append(", mConnectionState: ").append(mConnectionState)
+                    .append(", mNativeClock: ").append(mNativeClock)
+                    .append(", mPreferredRate: ").append(mPreferredRate)
+                    .append(",\n  mRssiChain0: ").append(mRssiChain0)
+                    .append(", mRssiChain1: ").append(mRssiChain1)
+                    .append(", mTxPowerChain0: ").append(mTxPowerChain0)
+                    .append(", mTxPowerChain1: ").append(mTxPowerChain1)
+                    .append(", mReTxPowerChain0: ").append(mReTxPowerChain0)
+                    .append(", mReTxPowerChain1: ").append(mReTxPowerChain1)
+                    .append(", mBfStateForTx: ").append(mBfStateForTx)
+                    .append(", mBfStateForReTx: ").append(mBfStateForReTx)
+                    .append(",\n  mDivStateForTx: ").append(mDivStateForTx)
+                    .append(", mDivStateForReTx: ").append(mDivStateForReTx)
+                    .append(", mTotalTxPkts: ").append(mTotalTxPkts)
+                    .append(", mTotalTxPktsChain0: ").append(mTotalTxPktsChain0)
+                    .append(", mTotalTxPktsChain1: ").append(mTotalTxPktsChain1)
+                    .append(", mTotalTxPktsEpa: ").append(mTotalTxPktsEpa)
+                    .append(", mTotalTxPktsBeamforming: ").append(mTotalTxPktsBeamforming)
+                    .append(",\n  mAgcGainChain0: ").append(mAgcGainChain0)
+                    .append(", mAgcGainChain1: ").append(mAgcGainChain1)
+                    .append(", mDigiAgcGainChain0: ").append(mDigiAgcGainChain0)
+                    .append(", mDigiAgcGainChain1: ").append(mDigiAgcGainChain1)
+                    .append(", mOverallLinkQuality: ").append(mOverallLinkQuality)
+                    .append(", mTxLinkQuality: ").append(mTxLinkQuality)
+                    .append(", mRxLinkQuality: ").append(mRxLinkQuality)
+                    .append(", mRxMrcStatus: ").append(mRxMrcStatus);
+            sb.append("\n  }");
+            return sb.toString();
         }
     }
 
