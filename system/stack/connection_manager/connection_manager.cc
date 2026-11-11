@@ -471,6 +471,42 @@ void on_connection_complete(const RawAddress& address) {
   remove_all_clients_with_pending_connections(address);
 }
 
+void on_le_link_up(const RawAddress& address) {
+  log::info("LE link up for device:{}", address);
+
+  // The controller removes the device from the HCI Filter Accept List when the
+  // connection is established (LE_REMOVE_DEVICE_FROM_FILTER_ACCEPT_LIST).
+  // Mirror that here so bgconn_dev[address].is_in_accept_list accurately
+  // reflects HCI state. Without this, the flag stays stale-true and a
+  // post-disconnect background_connect_add silently skips
+  // ACL_AcceptLeConnectionFrom at background_connect_add:307, preventing LE
+  // Extended Create Connection from being issued and blocking reconnection.
+  // This is the primary mechanism; on_le_link_down is a belt-and-suspenders
+  // fallback for non-TIMEOUT disconnect reasons.
+  auto it = bgconn_dev.find(address);
+  if (it != bgconn_dev.end()) {
+    it->second.is_in_accept_list = false;
+  }
+}
+
+void on_le_link_down(const RawAddress& address) {
+  log::info("LE link down for device:{}", address);
+
+  // Belt-and-suspenders fallback: on_le_link_up() (called when the LE
+  // connection is established) already clears is_in_accept_list, so in the
+  // normal path this call is a no-op. It still guards edge cases where
+  // on_le_link_up was not reached before the link dropped via a non-TIMEOUT
+  // reason (e.g., GATT_CONN_TERMINATE_PEER_USER).
+  //
+  // GATT_CONN_TIMEOUT is excluded because direct_connect_remove() has already
+  // re-added the device to the HCI Filter Accept List in that path, so
+  // is_in_accept_list should remain true to correctly reflect HCI state.
+  auto it = bgconn_dev.find(address);
+  if (it != bgconn_dev.end()) {
+    it->second.is_in_accept_list = false;
+  }
+}
+
 void on_connection_timed_out_from_shim(const RawAddress& address) {
   log::info("Connection failed {}", address);
   on_connection_timed_out(0x00, address);

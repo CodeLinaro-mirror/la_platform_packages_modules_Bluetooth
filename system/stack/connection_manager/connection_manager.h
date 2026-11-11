@@ -72,6 +72,24 @@ void reset(bool after_reset);
 void on_app_deregistered(tAPP_ID app_id);
 void on_connection_complete(const RawAddress& address);
 
+/* Notify connection manager that an LE ACL link came up. Clears
+ * is_in_accept_list to mirror the HCI state: the controller removes the device
+ * from the Filter Accept List on connect, and this call synchronises the
+ * software flag. A post-disconnect background_connect_add will therefore
+ * correctly call ACL_AcceptLeConnectionFrom and issue LE Extended Create
+ * Connection regardless of the disconnect reason (including cascaded
+ * GATT_CONN_TIMEOUT from a spurious duplicate-connection attempt). */
+void on_le_link_up(const RawAddress& address);
+
+/* Notify connection manager that an LE ACL link went down (real disconnect,
+ * not connection timeout). Belt-and-suspenders fallback: on_le_link_up()
+ * already clears is_in_accept_list at connect time, so in the normal path
+ * this is a no-op. Still guards edge cases where on_le_link_up was not
+ * reached.
+ * Must NOT be called for connection timeouts: direct_connect_remove already
+ * re-adds the device to the HCI Filter Accept List in that path. */
+void on_le_link_down(const RawAddress& address);
+
 std::set<tAPP_ID> get_apps_connecting_to(const RawAddress& remote_bda);
 
 /* Add a direct connect request.
