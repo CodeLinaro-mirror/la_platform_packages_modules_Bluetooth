@@ -32,6 +32,7 @@
 
 #include "bta/av/bta_av_int.h"
 #include "bta_av_api.h"
+#include "osi/include/properties.h"
 
 using namespace bluetooth;
 
@@ -247,7 +248,11 @@ void bta_av_ssm_execute(tBTA_AV_SCB* p_scb, uint16_t event, tBTA_AV_DATA* p_data
           event_handler1 = &bta_av_switch_role;
           break;
         case BTA_AV_AVDT_CONNECT_EVT:
-          event_handler1 = &bta_av_discover_req;
+          /* For PTS A2DP/SNK/SYN/BV-01-C, wait for the peer to initiate
+           * AVDTP DISCOVER instead of sending it from the DUT. */
+          if (!osi_property_get_bool(BTA_AV_PTS_SNK_SYN_PROPERTY, false)) {
+            event_handler1 = &bta_av_discover_req;
+          }
           break;
         case BTA_AV_AVDT_DISCONNECT_EVT:
           p_scb->state = BTA_AV_INIT_SST;
