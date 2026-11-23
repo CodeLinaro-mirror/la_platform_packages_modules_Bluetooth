@@ -146,6 +146,8 @@ enum : uint16_t {
   BTM_SEC_LE_LINK_KEY_AUTHED = 0x2000,
   /* pairing is done with 16 digit pin */
   BTM_SEC_16_DIGIT_PIN_AUTHED = 0x4000,
+  /* device deletion is pending (connection still active) */
+  BTM_SEC_PENDING_DELETE = 0x8000,
 };
 
 enum class tSECURITY_STATE : uint8_t {

@@ -16,7 +16,7 @@
 
 /*
  * Generated mock file from original source file
- *   Functions generated:16
+ *   Functions generated:18
  */
 
 #include <set>
@@ -68,6 +68,14 @@ void connection_manager::on_app_deregistered(uint8_t /* app_id */) {
   inc_func_call_count(__func__);
 }
 void connection_manager::on_connection_complete(const RawAddress& /* address */) {
+  inc_func_call_count(__func__);
+}
+
+void connection_manager::on_le_link_up(const RawAddress& /* address */) {
+  inc_func_call_count(__func__);
+}
+
+void connection_manager::on_le_link_down(const RawAddress& /* address */) {
   inc_func_call_count(__func__);
 }
 
