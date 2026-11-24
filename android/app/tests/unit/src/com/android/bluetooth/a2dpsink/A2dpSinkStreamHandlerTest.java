@@ -303,4 +303,73 @@ public class A2dpSinkStreamHandlerTest {
         assertThat(mStreamHandler.getFocusState()).isEqualTo(AudioManager.AUDIOFOCUS_NONE);
         assertThat(mStreamHandler.isPlaying()).isFalse();
     }
+
+    private static final int CALL_COMM_DEVICE_ID = 42;
+
+    private void sendFocusChange(int focus) {
+        mStreamHandler.handleMessage(
+                mStreamHandler.obtainMessage(A2dpSinkStreamHandler.AUDIO_FOCUS_CHANGE, focus));
+    }
+
+    private void sendCommDeviceChanged(int deviceId) {
+        mStreamHandler.handleMessage(
+                mStreamHandler.obtainMessage(
+                        A2dpSinkStreamHandler.COMM_DEVICE_CHANGED, deviceId, 0));
+    }
+
+    /** Streaming, then a call: focus lost transiently and communication device changed. */
+    private void startCallWhileStreaming() {
+        testFocusGain();
+        doReturn(0).when(mStreamHandler).getCommunicationDeviceId();
+        sendFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+        sendCommDeviceChanged(CALL_COMM_DEVICE_ID);
+        // Focus comes back while the call communication route is still applied.
+        doReturn(CALL_COMM_DEVICE_ID).when(mStreamHandler).getCommunicationDeviceId();
+    }
+
+    @Test
+    public void testFocusRegainAfterCall_waitsForCommunicationRoute() {
+        startCallWhileStreaming();
+        sendFocusChange(AudioManager.AUDIOFOCUS_GAIN);
+        // Streaming is not restarted yet.
+        verify(mMockNativeInterface, times(1)).informAudioFocusState(1);
+
+        // Communication route restored after the call: streaming restarts.
+        doReturn(0).when(mStreamHandler).getCommunicationDeviceId();
+        sendCommDeviceChanged(0);
+        verify(mMockNativeInterface, times(2)).informAudioFocusState(1);
+        assertThat(mStreamHandler.getFocusState()).isEqualTo(AudioManager.AUDIOFOCUS_GAIN);
+    }
+
+    @Test
+    public void testFocusRegainAfterCall_timeoutRestartsStreaming() {
+        startCallWhileStreaming();
+        sendFocusChange(AudioManager.AUDIOFOCUS_GAIN);
+        verify(mMockNativeInterface, times(1)).informAudioFocusState(1);
+
+        mStreamHandler.handleMessage(
+                mStreamHandler.obtainMessage(A2dpSinkStreamHandler.COMM_ROUTE_SETTLE_TIMEOUT));
+        verify(mMockNativeInterface, times(2)).informAudioFocusState(1);
+    }
+
+    @Test
+    public void testFocusRegainAfterCall_routeAlreadyRestored_startsImmediately() {
+        startCallWhileStreaming();
+        // Communication route restored before focus comes back.
+        doReturn(0).when(mStreamHandler).getCommunicationDeviceId();
+        sendFocusChange(AudioManager.AUDIOFOCUS_GAIN);
+        verify(mMockNativeInterface, times(2)).informAudioFocusState(1);
+    }
+
+    @Test
+    public void testFocusLostWhileWaitingForCommunicationRoute_doesNotRestart() {
+        startCallWhileStreaming();
+        sendFocusChange(AudioManager.AUDIOFOCUS_GAIN);
+        sendFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+
+        mStreamHandler.handleMessage(
+                mStreamHandler.obtainMessage(A2dpSinkStreamHandler.COMM_ROUTE_SETTLE_TIMEOUT));
+        sendCommDeviceChanged(0);
+        verify(mMockNativeInterface, times(1)).informAudioFocusState(1);
+    }
 }
