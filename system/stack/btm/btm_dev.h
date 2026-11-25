@@ -36,6 +36,15 @@ bool BTM_SecDeleteDevice(const RawAddress& bd_addr);
 
 /*******************************************************************************
  *
+ * Function         BTM_SecProcessPendingDelete
+ *
+ * Description      Process pending device deletion after connection is closed.
+ *
+ ******************************************************************************/
+void BTM_SecProcessPendingDelete(const RawAddress& bd_addr);
+
+/*******************************************************************************
+ *
  * Function         BTM_SecClearSecurityFlags
  *
  * Description      Reset the security flags (mark as not-paired) for a given
