@@ -87,7 +87,7 @@ class HidlHci : public HciBackend {
 public:
   HidlHci(Handler* module_handler) {
     log::info("Trying to find a HIDL interface");
-    const int32_t timeout_ms = get_adjusted_timeout(500);
+    const int32_t timeout_ms = get_adjusted_timeout(650);
 
     auto get_service_alarm = new os::Alarm(module_handler);
     get_service_alarm->Schedule(
