@@ -257,7 +257,37 @@ static tA2DP_STATUS A2DP_ParseInfoAac(tA2DP_AAC_CIE* p_ie, const uint8_t* p_code
 
     return A2DP_SUCCESS;
   }
+  if (is_pts_a2dpavp()) {
+    tA2DP_STATUS ret = A2DP_SUCCESS;
+    if (A2DP_BitsSet(p_ie->objectType) != A2DP_SET_ONE_BIT) {
+      // A2DP/SNK/AVP/BI-01-C, A2DP/SRC/AVP/BI-10-C
+      ret = A2DP_INVALID_OBJECT_TYPE;
+    } else if ((p_ie->objectType & 0x7F) != 0) {
+      // A2DP/SNK/AVP/BI-06-C, A2DP/SRC/AVP/BI-16-C
+      ret = A2DP_NOT_SUPPORTED_OBJECT_TYPE;
+    } else if ((p_ie->sampleRate & A2DP_AAC_SAMPLING_FREQ_48000) == 0) {
+      // A2DP/SNK/AVP/BI-08-C, A2DP/SRC/AVP/BI-18-C
+      ret = A2DP_NOT_SUPPORTED_SAMPLING_FREQUENCY;
+    } else if (A2DP_BitsSet(p_ie->sampleRate) != A2DP_SET_ONE_BIT) {
+      // A2DP/SRC/AVP/BI-12-C
+      ret = A2DP_INVALID_SAMPLING_FREQUENCY;
+    } else if (p_ie->channelMode == 0) {
+      // A2DP/SNK/AVP/BI-07-C
+      ret = A2DP_NOT_SUPPORTED_CHANNEL_MODE;
+    } else if (A2DP_BitsSet(p_ie->channelMode) != A2DP_SET_ONE_BIT) {
+      // A2DP/SNK/AVP/BI-02-C, A2DP/SRC/AVP/BI-11-C
+      ret = A2DP_INVALID_CHANNEL_MODE;
+    } else if (A2DP_BitsSet(p_ie->variableBitRateSupport) != A2DP_SET_ZERO_BIT) {
+      // A2DP/SRC/AVP/BI-14-C
+      ret = A2DP_NOT_SUPPORTED_VBR;
+    }
 
+    if (ret != A2DP_SUCCESS) {
+      log::error("parsing failed {}", ret);
+      set_a2dp_error_code(ret);
+      return ret;
+    }
+  }
   if (A2DP_BitsSet(p_ie->objectType) != A2DP_SET_ONE_BIT) {
     return A2DP_INVALID_OBJECT_TYPE;
   }

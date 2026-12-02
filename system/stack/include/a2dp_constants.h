@@ -176,6 +176,18 @@ enum tA2DP_STATUS : uint8_t {
   A2DP_NOT_SUPPORTED_CODEC_PARAMETER = 0xE3,
 };
 
+#ifndef PROPERTY_A2DP_AVP
+#define PROPERTY_A2DP_AVP "bluetooth.pts.a2dpavp"
+#endif
+
+#ifndef PROPERTY_A2DP_AVP_ERROR_CODE
+#define PROPERTY_A2DP_AVP_ERROR_CODE "bluetooth.pts.a2dpavp.error_code"
+#endif
+
+void set_a2dp_error_code(tA2DP_STATUS err);
+tA2DP_STATUS get_a2dp_error_code();
+bool is_pts_a2dpavp();
+
 namespace std {
 template <>
 struct formatter<bluetooth::a2dp::CodecId> : enum_formatter<bluetooth::a2dp::CodecId> {};
