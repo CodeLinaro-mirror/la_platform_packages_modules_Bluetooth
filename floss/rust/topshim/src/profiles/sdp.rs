@@ -152,6 +152,7 @@ pub struct BtSdpPseRecord {
     pub hdr: BtSdpHeaderOverlay,
     pub supported_features: u32,
     pub supported_repositories: u32,
+    pub supported_features_present: bool,
 }
 
 impl From<bindings::_bluetooth_sdp_pse_record> for BtSdpPseRecord {
@@ -160,6 +161,7 @@ impl From<bindings::_bluetooth_sdp_pse_record> for BtSdpPseRecord {
             hdr: BtSdpHeaderOverlay::from(item.hdr),
             supported_features: item.supported_features,
             supported_repositories: item.supported_repositories,
+            supported_features_present: item.supported_features_present != 0,
         }
     }
 }
@@ -369,6 +371,7 @@ impl BtSdpRecord {
                     hdr: BtSdpRecord::convert_header(&mut pse.hdr),
                     supported_features: pse.supported_features,
                     supported_repositories: pse.supported_repositories,
+                    supported_features_present: u8::from(pse.supported_features_present),
                 },
             },
             BtSdpRecord::PbapPce(pce) => bindings::bluetooth_sdp_record {

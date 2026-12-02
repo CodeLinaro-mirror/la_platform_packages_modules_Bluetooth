@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.bluetooth.pbapclient;
@@ -80,6 +85,8 @@ public class PbapClientStateMachineTest {
     private static final int RFCOMM_CHANNEL = 5;
     private static final int INVALID_L2CAP = -1;
     private static final int INVALID_RFCOMM = -1;
+    private static final int LOCAL_SUPPORTED_FEATURES =
+            PbapSdpRecord.FEATURE_DOWNLOADING | PbapSdpRecord.FEATURE_DEFAULT_IMAGE_FORMAT;
     private static final int SUPPORTED_FEATURES = PbapSdpRecord.FEATURE_DOWNLOADING;
     // private static final int SUPPORTED_FEATURES_CACHING =
     //         PbapSdpRecord.FEATURE_DOWNLOADING | PbapSdpRecord.FEATURE_DATABASE_IDENTIFIER |
@@ -110,8 +117,8 @@ public class PbapClientStateMachineTest {
 
     @Before
     public void setUp() throws Exception {
-        doNothing().when(mMockObexClient).connectL2cap(anyInt());
-        doNothing().when(mMockObexClient).connectRfcomm(anyInt());
+        doNothing().when(mMockObexClient).connectL2cap(anyInt(), anyInt());
+        doNothing().when(mMockObexClient).connectRfcomm(anyInt(), anyInt());
 
         // Mock Contacts Storage
         doReturn(false).when(mMockStorage).isStorageReady();
@@ -200,7 +207,7 @@ public class PbapClientStateMachineTest {
                         L2CAP_PSM, INVALID_RFCOMM, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM));
+        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM), eq(LOCAL_SUPPORTED_FEATURES));
     }
 
     @Test
@@ -212,7 +219,8 @@ public class PbapClientStateMachineTest {
                         INVALID_L2CAP, RFCOMM_CHANNEL, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, times(1)).connectRfcomm(eq(RFCOMM_CHANNEL));
+        verify(mMockObexClient, times(1))
+                .connectRfcomm(eq(RFCOMM_CHANNEL), eq(LOCAL_SUPPORTED_FEATURES));
     }
 
     @Test
@@ -224,7 +232,41 @@ public class PbapClientStateMachineTest {
                         L2CAP_PSM, RFCOMM_CHANNEL, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM));
+        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM), eq(LOCAL_SUPPORTED_FEATURES));
+    }
+
+    @Test
+    public void testConnecting_sdpFeaturesDefaultToThreeButAttributeAbsent_omitFeatures() {
+        testDisconnected_receivedConnect_connectionStateChangesToConnecting();
+        mPbapClientStateMachine.onSdpResultReceived(
+                SDP_SUCCESS,
+                makeSdpRecord(L2CAP_PSM, INVALID_RFCOMM, 0x3, SUPPORTED_REPOSITORIES, false));
+        mTestLooper.dispatchAll();
+
+        verify(mMockObexClient).connectL2cap(eq(L2CAP_PSM), eq(PbapSdpRecord.FEATURES_EXCLUDED));
+    }
+
+    @Test
+    public void testConnecting_sdpFeaturesExplicitlyThree_attributePresent_sendFeatures() {
+        testDisconnected_receivedConnect_connectionStateChangesToConnecting();
+        mPbapClientStateMachine.onSdpResultReceived(
+                SDP_SUCCESS,
+                makeSdpRecord(L2CAP_PSM, INVALID_RFCOMM, 0x3, SUPPORTED_REPOSITORIES, true));
+        mTestLooper.dispatchAll();
+
+        verify(mMockObexClient).connectL2cap(eq(L2CAP_PSM), eq(LOCAL_SUPPORTED_FEATURES));
+    }
+
+    @Test
+    public void testConnecting_sdpFeaturesAbsentOnRfcomm_omitFeatures() {
+        testDisconnected_receivedConnect_connectionStateChangesToConnecting();
+        mPbapClientStateMachine.onSdpResultReceived(
+                SDP_SUCCESS,
+                makeSdpRecord(INVALID_L2CAP, RFCOMM_CHANNEL, 0x3, SUPPORTED_REPOSITORIES, false));
+        mTestLooper.dispatchAll();
+
+        verify(mMockObexClient)
+                .connectRfcomm(eq(RFCOMM_CHANNEL), eq(PbapSdpRecord.FEATURES_EXCLUDED));
     }
 
     @Test
@@ -236,7 +278,7 @@ public class PbapClientStateMachineTest {
                         L2CAP_PSM, RFCOMM_CHANNEL, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, never()).connectL2cap(eq(L2CAP_PSM));
+        verify(mMockObexClient, never()).connectL2cap(eq(L2CAP_PSM), anyInt());
         verify(mMockCallback, times(1))
                 .onConnectionStateChanged(eq(STATE_CONNECTING), eq(STATE_DISCONNECTING));
         verify(mMockCallback, times(1))
@@ -264,7 +306,7 @@ public class PbapClientStateMachineTest {
                         L2CAP_PSM, RFCOMM_CHANNEL, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM));
+        verify(mMockObexClient, times(1)).connectL2cap(eq(L2CAP_PSM), eq(LOCAL_SUPPORTED_FEATURES));
     }
 
     @Test
@@ -276,7 +318,7 @@ public class PbapClientStateMachineTest {
                         L2CAP_PSM, RFCOMM_CHANNEL, SUPPORTED_FEATURES, SUPPORTED_REPOSITORIES));
         mTestLooper.dispatchAll();
 
-        verify(mMockObexClient, never()).connectL2cap(eq(L2CAP_PSM));
+        verify(mMockObexClient, never()).connectL2cap(eq(L2CAP_PSM), anyInt());
         verify(mMockCallback, times(1))
                 .onConnectionStateChanged(eq(STATE_CONNECTING), eq(STATE_DISCONNECTING));
         verify(mMockCallback, times(1))
@@ -752,8 +794,24 @@ public class PbapClientStateMachineTest {
     // *********************************************************************************************
 
     private PbapSdpRecord makeSdpRecord(int l2capPsm, int rfcommChnl, int feats, int repositories) {
+        return makeSdpRecord(l2capPsm, rfcommChnl, feats, repositories, true);
+    }
+
+    private PbapSdpRecord makeSdpRecord(
+            int l2capPsm,
+            int rfcommChnl,
+            int feats,
+            int repositories,
+            boolean supportedFeaturesPresent) {
         SdpPseRecord sdpRecord =
-                new SdpPseRecord(l2capPsm, rfcommChnl, 0x0102, feats, repositories, null);
+                new SdpPseRecord(
+                        l2capPsm,
+                        rfcommChnl,
+                        0x0102,
+                        feats,
+                        supportedFeaturesPresent,
+                        repositories,
+                        null);
         return new PbapSdpRecord(mDevice, sdpRecord);
     }
 

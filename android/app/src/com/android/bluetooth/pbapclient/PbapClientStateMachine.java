@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.bluetooth.pbapclient;
@@ -445,12 +450,20 @@ class PbapClientStateMachine extends StateMachine {
                         return HANDLED;
                     }
 
+                    // PBAP CONNECT features are exchanged only when the PSE advertises the SDP
+                    // Supported Features attribute (PBAP v1.2.3, Sec. 6.4, Table 1, C3).
+                    int localSupportedFeatures =
+                            mSdpRecord.hasSupportedFeatures()
+                                    ? LOCAL_SUPPORTED_FEATURES
+                                    : PbapSdpRecord.FEATURES_EXCLUDED;
+
                     // Use SDP contents to determine whether we connect on L2CAP or RFCOMM
                     if (mSdpRecord.getL2capPsm() != /* L2CAP_INVALID_PSM */ -1) {
-                        mObexClient.connectL2cap(mSdpRecord.getL2capPsm());
+                        mObexClient.connectL2cap(mSdpRecord.getL2capPsm(), localSupportedFeatures);
                     } else if (mSdpRecord.getRfcommChannelNumber()
                             != /* RFCOMM_INVALID_CHANNEL */ -1) {
-                        mObexClient.connectRfcomm(mSdpRecord.getRfcommChannelNumber());
+                        mObexClient.connectRfcomm(
+                                mSdpRecord.getRfcommChannelNumber(), localSupportedFeatures);
                     } else {
                         error("Connecting: Record didn't contain a valid L2CAP PSM/RFCOMM channel");
                         mDevice.sdpSearch(BluetoothUuid.PBAP_PSE);

@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 #define LOG_TAG "BluetoothSdpJni"
@@ -174,6 +179,7 @@ static void sdp_search_callback(bt_status_t status, const RawAddress& bd_addr, c
               sCallbacksObj, method_sdpPseRecordFoundCallback, (jint)status, addr.get(), uuid.get(),
               (jint)record->pse.hdr.l2cap_psm, (jint)record->pse.hdr.rfcomm_channel_number,
               (jint)record->pse.hdr.profile_version, (jint)record->pse.supported_features,
+              (jboolean)record->pse.supported_features_present,
               (jint)record->pse.supported_repositories, service_name.get(), more_results);
 
     } else if (uuid_in == UUID_OBEX_OBJECT_PUSH) {
@@ -363,6 +369,7 @@ static jint sdpCreatePbapPseRecordNative(JNIEnv* env, jobject /* obj */, jstring
 
   record.pse.supported_features = features;
   record.pse.supported_repositories = supported_repositories;
+  record.pse.supported_features_present = true;
 
   int handle = -1;
   int ret = sBluetoothSdpInterface->create_sdp_record(&record, &handle);
@@ -535,7 +542,7 @@ int register_com_android_bluetooth_sdp(JNIEnv* env) {
            &method_sdpMasRecordFoundCallback},
           {"sdpMnsRecordFoundCallback", "(I[B[BIIIILjava/lang/String;Z)V",
            &method_sdpMnsRecordFoundCallback},
-          {"sdpPseRecordFoundCallback", "(I[B[BIIIIILjava/lang/String;Z)V",
+          {"sdpPseRecordFoundCallback", "(I[B[BIIIIZILjava/lang/String;Z)V",
            &method_sdpPseRecordFoundCallback},
           {"sdpOppOpsRecordFoundCallback", "(I[B[BIIILjava/lang/String;[BZ)V",
            &method_sdpOppOpsRecordFoundCallback},

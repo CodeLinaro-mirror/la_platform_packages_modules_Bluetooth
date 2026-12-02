@@ -11,6 +11,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package android.bluetooth;
@@ -25,6 +30,7 @@ public class SdpPseRecord implements Parcelable {
     private final int mRfcommChannelNumber;
     private final int mProfileVersion;
     private final int mSupportedFeatures;
+    private final boolean mSupportedFeaturesPresent;
     private final int mSupportedRepositories;
     private final String mServiceName;
 
@@ -35,10 +41,29 @@ public class SdpPseRecord implements Parcelable {
             int supportedFeatures,
             int supportedRepositories,
             String serviceName) {
+        this(
+                l2capPsm,
+                rfcommChannelNumber,
+                profileVersion,
+                supportedFeatures,
+                true,
+                supportedRepositories,
+                serviceName);
+    }
+
+    public SdpPseRecord(
+            int l2capPsm,
+            int rfcommChannelNumber,
+            int profileVersion,
+            int supportedFeatures,
+            boolean supportedFeaturesPresent,
+            int supportedRepositories,
+            String serviceName) {
         mL2capPsm = l2capPsm;
         mRfcommChannelNumber = rfcommChannelNumber;
         mProfileVersion = profileVersion;
         mSupportedFeatures = supportedFeatures;
+        mSupportedFeaturesPresent = supportedFeaturesPresent;
         mSupportedRepositories = supportedRepositories;
         mServiceName = serviceName;
     }
@@ -48,6 +73,7 @@ public class SdpPseRecord implements Parcelable {
         mL2capPsm = in.readInt();
         mProfileVersion = in.readInt();
         mSupportedFeatures = in.readInt();
+        mSupportedFeaturesPresent = in.readBoolean();
         mSupportedRepositories = in.readInt();
         mServiceName = in.readString();
     }
@@ -74,6 +100,11 @@ public class SdpPseRecord implements Parcelable {
     }
 
     @RequiresNoPermission
+    public boolean hasSupportedFeatures() {
+        return mSupportedFeaturesPresent;
+    }
+
+    @RequiresNoPermission
     public String getServiceName() {
         return mServiceName;
     }
@@ -94,6 +125,7 @@ public class SdpPseRecord implements Parcelable {
         dest.writeInt(mL2capPsm);
         dest.writeInt(mProfileVersion);
         dest.writeInt(mSupportedFeatures);
+        dest.writeBoolean(mSupportedFeaturesPresent);
         dest.writeInt(mSupportedRepositories);
         BluetoothUtils.writeStringToParcel(dest, mServiceName);
     }

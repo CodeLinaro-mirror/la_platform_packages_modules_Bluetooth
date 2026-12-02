@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 #pragma once
@@ -86,6 +91,8 @@ typedef struct _bluetooth_sdp_pse_record {
   bluetooth_sdp_hdr_overlay hdr;
   uint32_t supported_features;
   uint32_t supported_repositories;
+  // Set when a valid PBAP Supported Features attribute is present in the SDP record.
+  uint8_t supported_features_present;
 } bluetooth_sdp_pse_record;
 
 typedef struct _bluetooth_sdp_pce_record {
