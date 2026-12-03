@@ -182,8 +182,8 @@ void gatt_free(void) {
   for (i = 0; i < GATT_MAX_PHY_CHANNEL; i++) {
     gatt_cb.tcb[i].pending_enc_clcb = std::deque<tGATT_CLCB*>();
 
-    fixed_queue_free(gatt_cb.tcb[i].pending_ind_q, NULL);
-    gatt_cb.tcb[i].pending_ind_q = NULL;
+    gatt_cb.tcb[i].pending_ind_q.clear();
+    gatt_cb.tcb[i].pending_notif_q.clear();
 
     alarm_free(gatt_cb.tcb[i].conf_timer);
     gatt_cb.tcb[i].conf_timer = NULL;
@@ -480,7 +480,7 @@ bool gatt_act_connect(tGATT_REG* p_reg, const RawAddress& bd_addr, tBLE_ADDR_TYP
     if (!gatt_connect(bd_addr, addr_type, p_tcb, transport, initiating_phys, p_reg->gatt_if)) {
 #endif
     log::error("gatt_connect failed");
-    fixed_queue_free(p_tcb->pending_ind_q, NULL);
+    p_tcb->pending_ind_q.clear();
     *p_tcb = tGATT_TCB();
     return false;
   }
@@ -536,9 +536,40 @@ static void gatt_le_connect_cback(uint16_t /* chan */, const RawAddress& bd_addr
       bluetooth::shim::arbiter::GetArbiter().OnLeDisconnect(p_tcb->tcb_idx);
     }
     connection_manager::on_connection_complete(bd_addr);
-    gatt_cleanup_upon_disc(bd_addr, static_cast<tGATT_DISCONN_REASON>(reason), transport);
+    // Sync is_in_accept_list for all genuine link-down events so that a
+    // subsequent background_connect_add correctly calls
+    // ACL_AcceptLeConnectionFrom and issues LE Extended Create Connection.
+    // Covered reasons include (but are not limited to):
+    //   GATT_CONN_TERMINATE_PEER_USER  - remote device disconnected
+    //   GATT_CONN_TERMINATE_LOCAL_HOST - local host initiated disconnect
+    // The following reasons are excluded:
+    //   GATT_CONN_TIMEOUT              - direct_connect_remove() has already
+    //                                    re-added device to HCI Filter Accept
+    //                                    List; clearing here causes mismatch.
+    //   GATT_CONN_TERMINATED_POWER_OFF - remote device powered off; accept
+    //                                    list state is managed separately.
+    //   GATT_CONN_TERMINATED_LOW_RESOURCES - remote device terminated due to
+    //                                    low resources; accept list state is
+    //                                    managed separately.
+    const tGATT_DISCONN_REASON gatt_reason =
+            static_cast<tGATT_DISCONN_REASON>(reason);
+    if (gatt_reason != GATT_CONN_TIMEOUT &&
+        gatt_reason != GATT_CONN_TERMINATED_POWER_OFF &&
+        gatt_reason != GATT_CONN_TERMINATED_LOW_RESOURCES) {
+      log::info("LE link down bd_addr:{} reason:{}, syncing accept list state",
+                bd_addr, gatt_disconnection_reason_text(gatt_reason));
+      connection_manager::on_le_link_down(bd_addr);
+    }
+
+    gatt_cleanup_upon_disc(bd_addr, gatt_reason, transport);
     return;
   }
+
+  // LE link is now established. Clear the stale is_in_accept_list flag so
+  // that a post-disconnect background_connect_add correctly calls
+  // ACL_AcceptLeConnectionFrom (the HCI removes the device from the Filter
+  // Accept List on connect, but the software flag is only mirrored here).
+  connection_manager::on_le_link_up(bd_addr);
 
   /* do we have a channel initiating a connection? */
   if (p_tcb) {

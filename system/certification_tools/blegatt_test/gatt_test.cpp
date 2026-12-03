@@ -1248,6 +1248,12 @@ void service_added_cb(int status, int server_if,
               i, sr.type, (unsigned)sr.attribute_handle, (unsigned)sr.properties);
       log_uuid(sr.uuid);
       printf("\n");
+      if (sr.type == BTGATT_DB_CHARACTERISTIC &&
+          sr.properties == (GATT_CHAR_PROP_BIT_AUTH | GATT_CHAR_PROP_BIT_READ)) {
+        g_invalid_transport_char_handle[server_if] = sr.attribute_handle;
+        printf("%s: server_if=%d invalid_transport_char_handle=%d\n",
+              __FUNCTION__, server_if, sr.attribute_handle);
+      }
   }
 }
 
