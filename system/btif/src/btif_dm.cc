@@ -629,7 +629,7 @@ static void bond_state_changed(bt_status_t status, const RawAddress& bd_addr,
     return;
   }
 
-  if (pairing_cb.bond_type == BOND_TYPE_TEMPORARY) {
+  if (pairing_cb.bond_type == BOND_TYPE_TEMPORARY && state != BT_BOND_STATE_BONDING) {
     state = BT_BOND_STATE_NONE;
   } else if (com::android::bluetooth::flags::reset_security_flags_on_pairing_failure() &&
              state == BT_BOND_STATE_NONE) {

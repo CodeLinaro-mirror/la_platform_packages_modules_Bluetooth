@@ -288,7 +288,7 @@ void sdpu_set_avrc_target_version(const tSDP_ATTRIBUTE* p_attr, const RawAddress
 void sdpu_set_avrc_target_features(const tSDP_ATTRIBUTE* p_attr, const RawAddress* bdaddr,
                                    uint16_t profile_version);
 uint16_t sdpu_get_active_ccb_cid(const RawAddress& bd_addr);
-bool sdpu_process_pend_ccb_same_cid(const tCONN_CB& ccb);
+bool sdpu_process_pend_ccb_same_cid(uint16_t cid);
 bool sdpu_process_pend_ccb_new_cid(const tCONN_CB& ccb);
 void sdpu_clear_pend_ccb(const tCONN_CB& ccb);
 void sdpu_clear_all_ccbs_for_cid(uint16_t cid);
