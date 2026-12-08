@@ -601,10 +601,10 @@ types::LeAudioConfigurationStrategy GetStrategyForAseConfig(
     return types::LeAudioConfigurationStrategy::STEREO_ONE_CIS_PER_DEVICE;
   }
 
-  // We need at least 2 ASEs in the group config to set up more than one device
-  if (cfgs.size() == 1) {
-    return types::LeAudioConfigurationStrategy::RFU;
-  }
+  // Note: A single-ASE config for a multi-device group is no longer rejected
+  // here (it returned RFU, which PickAudioLocation() treats as fatal during a
+  // late join). IsAudioSetConfigurationSupported() rejects it based on the real
+  // number of available devices instead.
 
   log::debug("Strategy set to one channel per device topology ");
   /* The common one channel per device topology */
