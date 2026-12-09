@@ -13,28 +13,31 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
  *
- * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 package com.android.bluetooth.a2dpsink;
 
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.AudioManager.OnAudioFocusChangeListener;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Message;
+import android.os.SystemProperties;
 import android.util.Log;
 
 import com.android.bluetooth.R;
 import com.android.bluetooth.avrcpcontroller.BluetoothMediaBrowserService;
 import com.android.bluetooth.avrcpcontroller.AvrcpControllerService;
 import com.android.bluetooth.hfpclient.HeadsetClientStateMachine;
+import com.android.internal.annotations.VisibleForTesting;
 
 /**
  * Bluetooth A2DP SINK Streaming Handler.
@@ -60,6 +63,12 @@ public class A2dpSinkStreamHandler extends Handler {
     // Configuration Variables
     private static final int DEFAULT_DUCK_PERCENT = 25;
 
+    // Workaround for AudioService re-creating the A2DP track while it restores the
+    // communication route after a call. Once AudioService has a proper fix, this property
+    // (and shouldDeferStreamingForCommRoute()'s use of it) can be removed.
+    private static final String WAIT_FOR_CALL_ROUTE_PROPERTY =
+            "persist.bluetooth.a2dpsink.wait_for_call_route";
+
     // Incoming events.
     public static final int SRC_STR_START = 0; // Audio stream from remote device started
     public static final int SRC_STR_STOP = 1; // Audio stream from remote device stopped
@@ -70,6 +79,13 @@ public class A2dpSinkStreamHandler extends Handler {
     public static final int DISCONNECT = 6; // Remote device was disconnected
     public static final int AUDIO_FOCUS_CHANGE = 7; // Audio focus callback with associated change
     public static final int REQUEST_FOCUS = 8; // Request focus when the media service is active
+
+    // Internal events used to defer the stream restart until the communication route is restored
+    // after a call (see deferStreamingUntilCommRouteRestored()).
+    @VisibleForTesting static final int COMM_DEVICE_CHANGED = 100; // arg1: device id, 0 if none
+    @VisibleForTesting static final int COMM_ROUTE_SETTLE_TIMEOUT = 101;
+    @VisibleForTesting static final int COMM_ROUTE_SETTLE_TIMEOUT_MS = 1500;
+    private static final int NO_DEVICE_ID = 0;
 
     // Used to indicate focus lost
     private static final int STATE_FOCUS_LOST = 0;
@@ -95,6 +111,19 @@ public class A2dpSinkStreamHandler extends Handler {
     // be reconsidered in the future.
     private MediaPlayer mMediaPlayer = null;
 
+    // After a call, AudioService restores the communication route (communication and
+    // accessibility strategies) some time after audio focus is given back. Each of those routing
+    // updates invalidates media tracks, so starting the A2DP sink stream before they are applied
+    // makes its audio track be torn down and re-created several times (audible gap). Track the
+    // communication device across the transient focus loss and defer the stream start until it
+    // is restored. AudioService dispatches the change once both routing updates are applied.
+    private int mCommDeviceIdBeforeLoss = NO_DEVICE_ID;
+    private boolean mCommDeviceChangedDuringLoss = false;
+    private boolean mStartPendingOnCommRoute = false;
+
+    private final AudioManager.OnCommunicationDeviceChangedListener mCommDeviceListener =
+            device -> obtainMessage(COMM_DEVICE_CHANGED, getDeviceId(device), 0).sendToTarget();
+
     // Focus changes when we are currently holding focus.
     private OnAudioFocusChangeListener mAudioFocusListener =
             new OnAudioFocusChangeListener() {
@@ -112,11 +141,18 @@ public class A2dpSinkStreamHandler extends Handler {
         mA2dpSinkService = a2dpSinkService;
         mNativeInterface = nativeInterface;
         mAudioManager = mA2dpSinkService.getSystemService(AudioManager.class);
+        if (mAudioManager != null) {
+            mAudioManager.addOnCommunicationDeviceChangedListener(
+                    Runnable::run, mCommDeviceListener);
+        }
     }
 
     /** Safely clean up this stream handler object */
     public void cleanup() {
         abandonAudioFocus();
+        if (mAudioManager != null) {
+            mAudioManager.removeOnCommunicationDeviceChangedListener(mCommDeviceListener);
+        }
         removeCallbacksAndMessages(null);
     }
 
@@ -179,16 +215,33 @@ public class A2dpSinkStreamHandler extends Handler {
                 break;
 
             case REQUEST_FOCUS:
-                requestAudioFocusIfNone();
+                if ((boolean) message.obj) {
+                    requestAudioFocusIfNone();
+                } else {
+                    abandonAudioFocus();
+                }
                 break;
 
             case DISCONNECT:
                 // Remote device has disconnected, restore everything to default state.
                 mStreamAvailable = false;
+                cancelDeferredStreaming();
+                break;
+
+            case COMM_DEVICE_CHANGED:
+                onCommunicationDeviceChanged(message.arg1);
+                break;
+
+            case COMM_ROUTE_SETTLE_TIMEOUT:
+                if (mStartPendingOnCommRoute) {
+                    Log.w(TAG, "Communication route not restored in time, resume streaming");
+                    resumeDeferredStreaming();
+                }
                 break;
 
             case AUDIO_FOCUS_CHANGE:
                 final int focusChangeCode = (int) message.obj;
+                final int previousFocus = mAudioFocus;
                 Log.d(
                         TAG,
                         "New audioFocus =  "
@@ -196,11 +249,20 @@ public class A2dpSinkStreamHandler extends Handler {
                                 + " Previous audio focus = "
                                 + mAudioFocus);
                 mAudioFocus = focusChangeCode;
+                if (mAudioFocus != AudioManager.AUDIOFOCUS_GAIN) {
+                    cancelDeferredStreaming();
+                }
                 // message.obj is the newly granted audio focus.
                 switch (mAudioFocus) {
                     case AudioManager.AUDIOFOCUS_GAIN:
-                        // Begin playing audio
-                        startFluorideStreaming();
+                        // Begin playing audio, once the communication route is restored if focus
+                        // comes back from a call.
+                        if (shouldDeferStreamingForCommRoute(previousFocus)) {
+                            deferStreamingUntilCommRouteRestored();
+                        } else {
+                            mCommDeviceChangedDuringLoss = false;
+                            startFluorideStreaming();
+                        }
                         break;
 
                     case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
@@ -221,6 +283,11 @@ public class A2dpSinkStreamHandler extends Handler {
                     case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                         // Temporary loss of focus. Set gain to zero.
                         setFluorideAudioTrackGain(0);
+                        if (previousFocus == AudioManager.AUDIOFOCUS_GAIN) {
+                            // Remember the communication device before a possible call.
+                            mCommDeviceIdBeforeLoss = getCommunicationDeviceId();
+                            mCommDeviceChangedDuringLoss = false;
+                        }
                         break;
 
                     case AudioManager.AUDIOFOCUS_LOSS:
@@ -331,6 +398,7 @@ public class A2dpSinkStreamHandler extends Handler {
 
     private synchronized void abandonAudioFocus() {
         Log.d(TAG, "abandonAudioFocus()");
+        cancelDeferredStreaming();
         stopFluorideStreaming();
         mAudioManager.abandonAudioFocus(mAudioFocusListener);
         mAudioFocus = AudioManager.AUDIOFOCUS_NONE;
@@ -363,6 +431,65 @@ public class A2dpSinkStreamHandler extends Handler {
 
     private void setFluorideAudioTrackGain(float gain) {
         mNativeInterface.informAudioTrackGain(gain);
+    }
+
+    private static int getDeviceId(AudioDeviceInfo device) {
+        return device != null ? device.getId() : NO_DEVICE_ID;
+    }
+
+    @VisibleForTesting
+    int getCommunicationDeviceId() {
+        return mAudioManager != null
+                ? getDeviceId(mAudioManager.getCommunicationDevice())
+                : NO_DEVICE_ID;
+    }
+
+    /**
+     * Returns true if focus comes back from a transient loss during which the communication
+     * device changed (i.e. a call) and the communication route is not restored yet.
+     */
+    private boolean shouldDeferStreamingForCommRoute(int previousFocus) {
+        return SystemProperties.getBoolean(WAIT_FOR_CALL_ROUTE_PROPERTY, true)
+                && previousFocus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                && mCommDeviceChangedDuringLoss
+                && getCommunicationDeviceId() != mCommDeviceIdBeforeLoss;
+    }
+
+    private void deferStreamingUntilCommRouteRestored() {
+        Log.d(TAG, "Defer streaming until communication route is restored");
+        mStartPendingOnCommRoute = true;
+        removeMessages(COMM_ROUTE_SETTLE_TIMEOUT);
+        sendEmptyMessageDelayed(COMM_ROUTE_SETTLE_TIMEOUT, COMM_ROUTE_SETTLE_TIMEOUT_MS);
+    }
+
+    private void resumeDeferredStreaming() {
+        mStartPendingOnCommRoute = false;
+        mCommDeviceChangedDuringLoss = false;
+        removeMessages(COMM_ROUTE_SETTLE_TIMEOUT);
+        if (mAudioFocus == AudioManager.AUDIOFOCUS_GAIN) {
+            startFluorideStreaming();
+        }
+    }
+
+    private void cancelDeferredStreaming() {
+        if (mStartPendingOnCommRoute) {
+            Log.d(TAG, "Cancel deferred streaming");
+            mStartPendingOnCommRoute = false;
+            removeMessages(COMM_ROUTE_SETTLE_TIMEOUT);
+        }
+    }
+
+    private void onCommunicationDeviceChanged(int deviceId) {
+        if (mAudioFocus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (deviceId != mCommDeviceIdBeforeLoss) {
+                mCommDeviceChangedDuringLoss = true;
+            }
+            return;
+        }
+        if (mStartPendingOnCommRoute) {
+            Log.d(TAG, "Communication route restored, resume streaming");
+            resumeDeferredStreaming();
+        }
     }
 
     private boolean isIotDevice() {

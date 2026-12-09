@@ -160,6 +160,21 @@ typedef enum {
 } btav_a2dp_scmst_enable_status_t;
 
 /*
+ * The peer (A2DP sink / headset) SCMS-T content-protection capability is
+ * surfaced to upper layers by packing it into btav_a2dp_codec_config_t's
+ * codec_specific_4 field, which is otherwise unused by every source codec.
+ * Layout:
+ *   bits [0:7]   enable_status (BTAV_A2DP_SCMST_DISABLED / _ENABLED)
+ *   bits [8:15]  cp_header     (SCMS-T CP header byte; valid when enabled)
+ *   bit  [32]    PRESENT marker so a reader can tell "explicitly DISABLED"
+ *                apart from "field never populated".
+ */
+#define A2DP_SCMST_SPECIFIC4_PRESENT (1LL << 32)
+#define A2DP_SCMST_SPECIFIC4_ENABLE_MASK 0xFF
+#define A2DP_SCMST_SPECIFIC4_CPHDR_SHIFT 8
+#define A2DP_SCMST_SPECIFIC4_CPHDR_MASK 0xFF
+
+/*
  * Structure for representing codec capability or configuration.
  * It is used for configuring A2DP codec preference, and for reporting back
  * current configuration or codec capability.
@@ -253,7 +268,18 @@ struct btav_a2dp_codec_config_t {
            " codec_specific_1: " + std::to_string(codec_specific_1) +
            " codec_specific_2: " + std::to_string(codec_specific_2) +
            " codec_specific_3: " + std::to_string(codec_specific_3) +
-           " codec_specific_4: " + std::to_string(codec_specific_4);
+           " codec_specific_4: " + std::to_string(codec_specific_4) +
+           ((codec_specific_4 & A2DP_SCMST_SPECIFIC4_PRESENT)
+                ? " scmst: " +
+                      std::string((codec_specific_4 &
+                                   A2DP_SCMST_SPECIFIC4_ENABLE_MASK)
+                                      ? "ENABLED"
+                                      : "DISABLED") +
+                      " scmst_cp_header: " +
+                      std::to_string((codec_specific_4 >>
+                                      A2DP_SCMST_SPECIFIC4_CPHDR_SHIFT) &
+                                     A2DP_SCMST_SPECIFIC4_CPHDR_MASK)
+                : "");
   }
 
   static std::string PrintCodecs(std::vector<btav_a2dp_codec_config_t> codecs) {

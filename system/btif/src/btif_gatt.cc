@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
+ *
  ******************************************************************************/
 
 /*******************************************************************************
@@ -28,6 +33,7 @@
 
 #include "btif_gatt.h"
 
+#include <base/functional/bind.h>
 #include <com_android_bluetooth_flags.h>
 #include <hardware/bluetooth.h>
 #include <hardware/bt_gatt.h>
@@ -67,7 +73,7 @@ static bt_status_t btif_gatt_init(const btgatt_callbacks_t* callbacks) {
  ******************************************************************************/
 static void btif_gatt_cleanup(void) {
   if (bt_gatt_callbacks) {
-    bt_gatt_callbacks = NULL;
+    do_in_jni_thread(base::BindOnce([]() { bt_gatt_callbacks = nullptr; }));
   }
 
   BTA_GATTC_Disable();

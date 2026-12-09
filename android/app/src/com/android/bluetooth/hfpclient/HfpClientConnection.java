@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 package com.android.bluetooth.hfpclient;
 
@@ -45,6 +50,8 @@ public class HfpClientConnection extends Connection {
     private boolean mLocalDisconnect;
     private boolean mAdded;
 
+    private final UUID mStableUuid;
+
     // Constructor to be used when there's an existing call (such as that created on the AG or
     // when connection happens and we see calls for the first time).
     public HfpClientConnection(
@@ -56,6 +63,7 @@ public class HfpClientConnection extends Connection {
         mConnServ = connServ;
         mServiceInterface = serviceInterface;
         mCurrentCall = Objects.requireNonNull(call);
+        mStableUuid = call.getUUID();
 
         handleCallChanged();
         finishInitializing();
@@ -72,6 +80,7 @@ public class HfpClientConnection extends Connection {
         mConnServ = connServ;
         mServiceInterface = serviceInterface;
         mCurrentCall = mServiceInterface.dial(mDevice, number.getSchemeSpecificPart());
+        mStableUuid = (mCurrentCall != null) ? mCurrentCall.getUUID() : UUID.randomUUID();
         if (mCurrentCall == null) {
             close(DisconnectCause.ERROR);
             error("Failed to create the call, dial failed.");
@@ -99,6 +108,10 @@ public class HfpClientConnection extends Connection {
 
     public UUID getUUID() {
         return mCurrentCall.getUUID();
+    }
+
+    private UUID getStableUuid() {
+        return mStableUuid;
     }
 
     public void onHfpDisconnected() {
@@ -281,12 +294,13 @@ public class HfpClientConnection extends Connection {
             return false;
         }
 
-        return Objects.equals(h.getAddress(), getAddress());
+        return Objects.equals(h.getAddress(), getAddress())
+            && Objects.equals(h.getStableUuid(), getStableUuid());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(getAddress());
+        return Objects.hash(getAddress(), getStableUuid());
     }
 
     @Override

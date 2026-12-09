@@ -163,6 +163,9 @@ public class HeadsetClientStateMachine extends StateMachine {
     // Indicates whether audio can be routed to the device
     private boolean mAudioRouteAllowed;
 
+    private int mIndicatorCall;
+    private int mIndicatorCallSetup;
+
     private final boolean mClccPollDuringCall;
 
     public int mAudioPolicyRemoteSupported;
@@ -658,8 +661,11 @@ public class HeadsetClientStateMachine extends StateMachine {
                 return;
         }
 
-        if (flag == BluetoothHeadsetClient.CALL_ACCEPT_HOLD) {
-            // When unholding a call over Bluetooth make sure to route audio.
+        if (flag == BluetoothHeadsetClient.CALL_ACCEPT_HOLD
+                && mAudioState == BluetoothHeadsetClient.STATE_AUDIO_CONNECTED) {
+            // Only route HFP audio if SCO is actually up; if there is no SCO
+            // link the AUDIO_STATE_CONNECTED event will enable routing when
+            // the link is established.
             routeHfpAudio(true);
         }
 
@@ -1020,6 +1026,8 @@ public class HeadsetClientStateMachine extends StateMachine {
             mIndicatorNetworkType = HeadsetClientHalConstants.SERVICE_TYPE_HOME;
             mIndicatorNetworkSignal = 0;
             mIndicatorBatteryLevel = 0;
+            mIndicatorCall = 0;
+            mIndicatorCallSetup = HeadsetClientHalConstants.CALLSETUP_NONE;
             mInBandRing = false;
 
             mAudioWbs = false;
@@ -1137,6 +1145,10 @@ public class HeadsetClientStateMachine extends StateMachine {
                                 BluetoothProfile.STATE_DISCONNECTED,
                                 BluetoothProfile.STATE_DISCONNECTED);
                     }
+                    break;
+                case HeadsetClientHalConstants.CONNECTION_STATE_SLC_CONNECTED:
+                    info("Disconnected: Unexpected state: " + state);
+                    mNativeInterface.disconnect(device);
                     break;
                 case HeadsetClientHalConstants.CONNECTION_STATE_CONNECTING:
                 case HeadsetClientHalConstants.CONNECTION_STATE_DISCONNECTED:
@@ -1315,7 +1327,11 @@ public class HeadsetClientStateMachine extends StateMachine {
 
                     int amVol = 0;
                     if (Utils.isAutomotive(mService.getApplicationContext())) {
-                        amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        if (mCarAudioManager != null) {
+                            amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        } else {
+                            amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+                        }
                     } else {
                         amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
                     }
@@ -1685,7 +1701,13 @@ public class HeadsetClientStateMachine extends StateMachine {
                                     event.device, oldState, mVoiceRecognitionActive);
                             break;
                         case StackEvent.EVENT_TYPE_CALL:
+                            mIndicatorCall = event.valueInt;
+                            sendMessage(QUERY_CURRENT_CALLS);
+                            break;
                         case StackEvent.EVENT_TYPE_CALLSETUP:
+                            mIndicatorCallSetup = event.valueInt;
+                            sendMessage(QUERY_CURRENT_CALLS);
+                            break;
                         case StackEvent.EVENT_TYPE_CALLHELD:
                         case StackEvent.EVENT_TYPE_RESP_AND_HOLD:
                         case StackEvent.EVENT_TYPE_CLIP:
@@ -1709,10 +1731,17 @@ public class HeadsetClientStateMachine extends StateMachine {
                                 boolean show_volume = SystemProperties.getBoolean(
                                         "bluetooth.hfp_volume_control.enabled", true);
                                 if (Utils.isAutomotive(mService.getApplicationContext())) {
-                                    mCarAudioManager.setGroupVolume(
-                                            mService.getVolumeGroupId(),
-                                            +mCommandedSpeakerVolume,
-                                            show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    if (mCarAudioManager != null) {
+                                        mCarAudioManager.setGroupVolume(
+                                                mService.getVolumeGroupId(),
+                                                +mCommandedSpeakerVolume,
+                                                show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    } else {
+                                        mAudioManager.setStreamVolume(
+                                                AudioManager.STREAM_VOICE_CALL,
+                                                +mCommandedSpeakerVolume,
+                                                show_volume ? AudioManager.FLAG_SHOW_UI : 0);
+                                    }
                                 } else {
                                     mAudioManager.setStreamVolume(
                                             AudioManager.STREAM_VOICE_CALL,
@@ -1870,6 +1899,16 @@ public class HeadsetClientStateMachine extends StateMachine {
                         return;
                     }
 
+                    // Reject spurious SCO when there is no active call or VR session.
+                    if (mIndicatorCall == 0
+                            && mIndicatorCallSetup == HeadsetClientHalConstants.CALLSETUP_NONE
+                            && mVoiceRecognitionActive
+                                    != HeadsetClientHalConstants.VR_STATE_STARTED) {
+                        warn("SCO connected with no call or VR session, disconnecting.");
+                        sendMessage(HeadsetClientStateMachine.DISCONNECT_AUDIO);
+                        return;
+                    }
+
                     // Audio state is split in two parts, the audio focus is maintained by the
                     // entity exercising this service (typically the Telecom stack) and audio
                     // routing is handled by the bluetooth stack itself. The only reason to do so is
@@ -1893,7 +1932,11 @@ public class HeadsetClientStateMachine extends StateMachine {
                     // reset the volume to a known-default on mode switch.
                     int amVol;
                     if (Utils.isAutomotive(mService.getApplicationContext())) {
-                        amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        if (mCarAudioManager != null) {
+                            amVol = mCarAudioManager.getGroupVolume(mService.getVolumeGroupId());
+                        } else {
+                            amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+                        }
                     } else {
                         amVol = mAudioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
                     }

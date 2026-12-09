@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear.
  */
 
 #pragma once
@@ -64,6 +69,7 @@ typedef enum : uint8_t {
   HCI_ERR_ROLE_SWITCH_PENDING = 0x32,         // stack/btm/btm_sco
   HCI_ERR_ROLE_SWITCH_FAILED = 0x35,
   HCI_ERR_HOST_BUSY_PAIRING = 0x38,          // stack/btm/btm_sec
+  HCI_ERR_CONTROLLER_BUSY = 0x3A,
   HCI_ERR_UNACCEPT_CONN_INTERVAL = 0x3B,     // stack/l2cap/l2c_ble
   HCI_ERR_ADVERTISING_TIMEOUT = 0x3C,        // stack/btm/btm_ble
   HCI_ERR_CONN_FAILED_ESTABLISHMENT = 0x3E,  // GATT_CONN_FAIL_ESTABLISH
@@ -113,6 +119,7 @@ inline std::string hci_error_code_text(const tHCI_ERROR_CODE& error_code) {
     CASE_RETURN_TEXT(HCI_ERR_ROLE_SWITCH_PENDING);
     CASE_RETURN_TEXT(HCI_ERR_ROLE_SWITCH_FAILED);
     CASE_RETURN_TEXT(HCI_ERR_HOST_BUSY_PAIRING);
+    CASE_RETURN_TEXT(HCI_ERR_CONTROLLER_BUSY);
     CASE_RETURN_TEXT(HCI_ERR_UNACCEPT_CONN_INTERVAL);
     CASE_RETURN_TEXT(HCI_ERR_ADVERTISING_TIMEOUT);
     CASE_RETURN_TEXT(HCI_ERR_CONN_FAILED_ESTABLISHMENT);

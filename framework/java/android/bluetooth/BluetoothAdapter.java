@@ -1610,6 +1610,12 @@ public final class BluetoothAdapter {
         }
         mServiceLock.readLock().lock();
         try {
+            if (mService != null && !mService.asBinder().isBinderAlive()) {
+                // Clear stale binder so the next block re-binds to the current user's service.
+                // This handles the multi-user case where a process outlives the BT service it
+                // initially bound to and the onBluetoothServiceDown callback was not yet delivered.
+                return STATE_OFF;
+            }
             if (mService != null) {
                 return sBluetoothGetStateCache.query(mService);
             }
@@ -4288,6 +4294,12 @@ public final class BluetoothAdapter {
     private @Nullable IBinder getProfile(int profile) {
         mServiceLock.readLock().lock();
         try {
+            if (mService != null && !mService.asBinder().isBinderAlive()) {
+                // Clear stale binder so the next block re-binds to the current user's service.
+                // This handles the multi-user case where a process outlives the BT service it
+                // initially bound to and the onBluetoothServiceDown callback was not yet delivered.
+                return null;
+            }
             if (mService != null) {
                 return mService.getProfile(profile);
             }

@@ -735,7 +735,7 @@ class AvrcpControllerStateMachine extends StateMachine {
                                     == PlaybackStateCompat.STATE_PLAYING
                             && focusState == AudioManager.AUDIOFOCUS_NONE) {
                         if (shouldRequestFocus()) {
-                            mSessionCallbacks.onPrepare();
+                            requestFocusForPlayback();
                         } else {
                             sendMessage(
                                     MSG_AVRCP_PASSTHRU,
@@ -1498,12 +1498,19 @@ class AvrcpControllerStateMachine extends StateMachine {
         return focusState;
     }
 
+    private void requestFocusForPlayback() {
+        A2dpSinkService a2dpSinkService = A2dpSinkService.getA2dpSinkService();
+        if (a2dpSinkService != null) {
+            a2dpSinkService.requestAudioFocus(mDevice, true);
+        }
+    }
+
     MediaSessionCompat.Callback mSessionCallbacks =
             new MediaSessionCompat.Callback() {
                 @Override
                 public void onPlay() {
                     debug("onPlay");
-                    onPrepare();
+                    requestFocusForPlayback();
                     sendMessage(MSG_AVRCP_PASSTHRU, AvrcpControllerService.PASS_THRU_CMD_ID_PLAY);
                 }
 
@@ -1525,7 +1532,7 @@ class AvrcpControllerStateMachine extends StateMachine {
                 @Override
                 public void onSkipToNext() {
                     debug("onSkipToNext");
-                    onPrepare();
+                    requestFocusForPlayback();
                     sendMessage(
                             MSG_AVRCP_PASSTHRU, AvrcpControllerService.PASS_THRU_CMD_ID_FORWARD);
                 }
@@ -1533,7 +1540,7 @@ class AvrcpControllerStateMachine extends StateMachine {
                 @Override
                 public void onSkipToPrevious() {
                     debug("onSkipToPrevious");
-                    onPrepare();
+                    requestFocusForPlayback();
                     sendMessage(
                             MSG_AVRCP_PASSTHRU, AvrcpControllerService.PASS_THRU_CMD_ID_BACKWARD);
                 }
@@ -1541,7 +1548,7 @@ class AvrcpControllerStateMachine extends StateMachine {
                 @Override
                 public void onSkipToQueueItem(long id) {
                     debug("onSkipToQueueItem(id=" + id + ")");
-                    onPrepare();
+                    requestFocusForPlayback();
                     BrowseTree.BrowseNode node = mBrowseTree.getTrackFromNowPlayingList((int) id);
                     if (node != null) {
                         sendMessage(MESSAGE_PLAY_ITEM, node);
@@ -1559,15 +1566,17 @@ class AvrcpControllerStateMachine extends StateMachine {
                         mShouldSendPlayOnFocusRecovery = false;
                     }
                     sendMessage(MSG_AVRCP_PASSTHRU, AvrcpControllerService.PASS_THRU_CMD_ID_STOP);
+                    A2dpSinkService a2dpSinkService = A2dpSinkService.getA2dpSinkService();
+                    if (a2dpSinkService != null) {
+                        a2dpSinkService.requestAudioFocus(mDevice, false);
+                    }
                 }
 
                 @Override
                 public void onPrepare() {
                     debug("onPrepare");
-                    A2dpSinkService a2dpSinkService = A2dpSinkService.getA2dpSinkService();
-                    if (a2dpSinkService != null) {
-                        a2dpSinkService.requestAudioFocus(mDevice, true);
-                    }
+                    // Per MediaSession.Callback#onPrepare(): do not take audio focus during
+                    // preparation to allow other sessions to play seamlessly.
                 }
 
                 @Override
@@ -1586,7 +1595,7 @@ class AvrcpControllerStateMachine extends StateMachine {
                 public void onPlayFromMediaId(String mediaId, Bundle extras) {
                     debug("onPlayFromMediaId(mediaId=" + mediaId + ")");
                     // Play the item if possible.
-                    onPrepare();
+                    requestFocusForPlayback();
                     BrowseTree.BrowseNode node = mBrowseTree.findBrowseNodeByID(mediaId);
                     if (node != null) {
                         // node was found on this bluetooth device

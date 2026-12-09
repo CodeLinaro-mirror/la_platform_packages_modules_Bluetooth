@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
+ *
  ******************************************************************************/
 
 /******************************************************************************
@@ -90,8 +95,9 @@ void l2c_link_hci_conn_comp(tHCI_STATUS status, uint16_t handle, const RawAddres
     p_lcb->link_state = LST_CONNECTING;
   }
 
-  if ((p_lcb->link_state == LST_CONNECTED) && (status == HCI_ERR_CONNECTION_EXISTS)) {
-    log::warn("Connection already exists handle:0x{:04x}", handle);
+  if ((p_lcb->link_state == LST_CONNECTED) &&
+      ((status == HCI_ERR_CONNECTION_EXISTS) || (status == HCI_ERR_CONTROLLER_BUSY))) {
+    log::warn("Connection already exists status:0x{:02x} handle:0x{:04x}", status, handle);
     return;
   } else if (p_lcb->link_state != LST_CONNECTING) {
     log::error(

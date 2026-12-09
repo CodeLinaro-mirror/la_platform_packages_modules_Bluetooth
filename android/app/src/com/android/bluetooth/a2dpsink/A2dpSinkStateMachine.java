@@ -52,7 +52,7 @@ class A2dpSinkStateMachine extends StateMachine {
     // 200->299 Events from Native
     @VisibleForTesting static final int STACK_EVENT = 200;
 
-    static final int CONNECT_TIMEOUT_MS = 10000;
+    static final int CONNECT_TIMEOUT_MS = 20000;
     static final int DISCONNECT_TIMEOUT_MS = 4000;
 
     protected final BluetoothDevice mDevice;
@@ -265,6 +265,12 @@ class A2dpSinkStateMachine extends StateMachine {
             switch (event.mType) {
                 case StackEvent.EVENT_TYPE_CONNECTION_STATE_CHANGED:
                     switch (event.mState) {
+                        case StackEvent.CONNECTION_STATE_CONNECTING:
+                            if (!mIncomingConnection) {
+                                removeMessages(CONNECT_TIMEOUT);
+                                sendMessageDelayed(CONNECT_TIMEOUT, CONNECT_TIMEOUT_MS);
+                            }
+                            break;
                         case StackEvent.CONNECTION_STATE_CONNECTED:
                             transitionTo(mConnected);
                             break;

@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear.
+ *
  ******************************************************************************/
 
 /******************************************************************************
@@ -457,6 +462,7 @@ public:
   }
 
   bool w4_info_rsp;         /* true when info request is active */
+  bool peer_ext_fea_known;  /* true once the peer answered our info request */
   uint32_t peer_ext_fea;    /* Peer's extended features mask */
   list_t* link_xmit_data_q; /* Link transmit data buffer queue */
 
@@ -548,6 +554,12 @@ public:
 
   uint16_t pending_lead_cid;
   tL2CAP_CONN pending_l2cap_result;
+
+  // Echo flood mitigation (per LCB)
+  uint64_t echo_window_start_ms;
+  uint32_t echo_count_in_window;
+  uint64_t echo_cooldown_until_ms;
+  uint32_t echo_burst_count;
 
   unsigned number_of_active_dynamic_channels() const {
     unsigned cnt = 0;
