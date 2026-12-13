@@ -524,7 +524,13 @@ public class BassClientService extends ConnectableProfile {
 
     public BassClientService(AdapterService adapterService) {
         super(BluetoothProfile.LE_AUDIO_BROADCAST_ASSISTANT, requireNonNull(adapterService));
-        mAdapter = obtainSystemService(BluetoothManager.class).getAdapter();
+        // In dual BT, BluetoothManager.getAdapter() always returns the default adapter, use the
+        // adapter of the current Bluetooth process instead.
+        final BluetoothAdapter adapter = AdapterService.getAdapter();
+        mAdapter =
+                adapter != null
+                        ? adapter
+                        : obtainSystemService(BluetoothManager.class).getAdapter();
         mPeriodicAdvertisingManager = mAdapter.getPeriodicAdvertisingManager();
         mHandler = new Handler(requireNonNull(Looper.getMainLooper()));
         mStateMachinesThread = new HandlerThread("BassClientService.StateMachines");

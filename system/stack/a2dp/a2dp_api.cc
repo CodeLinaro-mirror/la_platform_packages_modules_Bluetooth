@@ -39,6 +39,7 @@
 #include "avdt_api.h"
 #include "internal_include/bt_target.h"
 #include "osi/include/allocator.h"
+#include "osi/include/properties.h"
 #include "sdp_discovery_db.h"
 #include "sdp_status.h"
 #include "sdpdefs.h"
@@ -369,3 +370,19 @@ uint8_t A2DP_BitsSet(uint64_t num) {
 void A2DP_Init(void) { a2dp_cb = tA2DP_CB{}; }
 
 uint16_t A2DP_GetAvdtpVersion() { return AVDT_VERSION; }
+
+static tA2DP_STATUS errr_code;
+
+void set_a2dp_error_code(tA2DP_STATUS err) { errr_code = err; }
+
+tA2DP_STATUS get_a2dp_error_code() {
+  // PTS tool limitation. PTS sends an ambiguous configuration in one test case.
+  // so introduce an property to send a specific value to PTS as it required.
+  int err = osi_property_get_int32(PROPERTY_A2DP_AVP_ERROR_CODE, 0);
+  return (err) ? static_cast<tA2DP_STATUS>(err) : errr_code;
+}
+
+bool is_pts_a2dpavp() {
+  // return true if "bluetooth.pts.a2dpavp" is true
+  return osi_property_get_bool(PROPERTY_A2DP_AVP, false);
+}

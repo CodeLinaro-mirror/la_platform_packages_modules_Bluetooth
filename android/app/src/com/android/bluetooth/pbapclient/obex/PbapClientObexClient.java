@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.bluetooth.pbapclient;
@@ -250,7 +255,16 @@ class PbapClientObexClient {
      */
     public void connectL2cap(int psm) {
         info("connectL2cap(psm=" + psm + ")");
-        connect(TRANSPORT_L2CAP, psm);
+        connect(TRANSPORT_L2CAP, psm, mLocalSupportedFeatures);
+    }
+
+    /**
+     * Connect using the provided local Supported Features value for the OBEX CONNECT request. Pass
+     * {@link #PBAP_FEATURES_EXCLUDED} to omit the Supported Features application parameter.
+     */
+    public void connectL2cap(int psm, int supportedFeatures) {
+        info("connectL2cap(psm=" + psm + ", features=" + supportedFeatures + ")");
+        connect(TRANSPORT_L2CAP, psm, supportedFeatures);
     }
 
     /**
@@ -260,7 +274,16 @@ class PbapClientObexClient {
      */
     public void connectRfcomm(int channel) {
         info("connectRfcomm(channel=" + channel + ")");
-        connect(TRANSPORT_RFCOMM, channel);
+        connect(TRANSPORT_RFCOMM, channel, mLocalSupportedFeatures);
+    }
+
+    /**
+     * Connect using the provided local Supported Features value for the OBEX CONNECT request. Pass
+     * {@link #PBAP_FEATURES_EXCLUDED} to omit the Supported Features application parameter.
+     */
+    public void connectRfcomm(int channel, int supportedFeatures) {
+        info("connectRfcomm(channel=" + channel + ", features=" + supportedFeatures + ")");
+        connect(TRANSPORT_RFCOMM, channel, supportedFeatures);
     }
 
     /**
@@ -269,14 +292,17 @@ class PbapClientObexClient {
      * @param transport The transport id, Transport.L2CAP or Transport.RFCOMM
      * @param psmOrChannel The L2CAP PSM or RFCOMM channel id to be used
      */
-    private void connect(int transport, int psmOrChannel) {
+    private void connect(int transport, int psmOrChannel, int supportedFeatures) {
         info(
                 "connect(transport="
                         + transportToString(transport)
                         + ", channel/psm="
                         + psmOrChannel
+                        + ", features="
+                        + supportedFeatures
                         + ")");
-        mHandler.obtainMessage(MSG_CONNECT, transport, psmOrChannel).sendToTarget();
+        mHandler.obtainMessage(MSG_CONNECT, transport, psmOrChannel, supportedFeatures)
+                .sendToTarget();
     }
 
     /**
@@ -385,6 +411,7 @@ class PbapClientObexClient {
                     // record and called connect() with the appropriate parameters
                     int transport = (int) msg.arg1;
                     int psmOrChannel = msg.arg2;
+                    int supportedFeatures = (Integer) msg.obj;
 
                     debug(
                             "Request connect, transport="
@@ -392,7 +419,7 @@ class PbapClientObexClient {
                                     + ", psm/channel="
                                     + psmOrChannel
                                     + ", features="
-                                    + mLocalSupportedFeatures);
+                                    + supportedFeatures);
 
                     if (transport == TRANSPORT_L2CAP) {
                         mPsm.set(psmOrChannel);
@@ -416,7 +443,7 @@ class PbapClientObexClient {
                         return;
                     }
 
-                    mObexSession = connectObex(mSocket, mLocalSupportedFeatures);
+                    mObexSession = connectObex(mSocket, supportedFeatures);
                     if (mObexSession == null) {
                         closeSocket(mSocket);
                         mSocket = null;

@@ -63,6 +63,7 @@
 #include "osi/include/alarm.h"
 #include "osi/include/allocator.h"
 #include "osi/include/list.h"
+#include "osi/include/properties.h"
 #include "stack/include/bt_hdr.h"
 #include "stack/include/bt_uuid16.h"
 #include "stack/include/btm_client_interface.h"
@@ -505,7 +506,11 @@ static void bta_av_api_register(tBTA_AV_DATA* p_data) {
       /* the first channel registered. register to AVDTP */
       reg.ctrl_mtu = 672;
       reg.ret_tout = BTA_AV_RET_TOUT;
-      reg.sig_tout = BTA_AV_SIG_TOUT;
+      /* For PTS A2DP/SNK/SYN/BV-01-C, use a shorter signaling timeout so that
+       * an unanswered GET_ALL_CAPABILITIES from the DUT is freed promptly. */
+      reg.sig_tout = osi_property_get_bool(BTA_AV_PTS_SNK_SYN_PROPERTY, false)
+                             ? BTA_AV_PTS_SNK_SYN_SIG_TOUT
+                             : BTA_AV_SIG_TOUT;
       reg.idle_tout = BTA_AV_IDLE_TOUT;
       reg.scb_index = p_scb->hdi;
       bta_ar_reg_avdt(&reg, bta_av_conn_cback);

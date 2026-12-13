@@ -2301,6 +2301,10 @@ bool BtifAvStateMachine::StateOpened::ProcessEvent(uint32_t event, void* p_data)
       if ((p_av->start.status == BTA_SUCCESS) && p_av->start.suspending) {
         return true;
       }
+      // allow sink to start stream for PTS test
+      if (is_pts_a2dpavp()) {
+        peer_.SetFlags(BtifAvPeer::kFlagPendingStart);
+      }
 
       // If remote tries to start A2DP when DUT is A2DP Source, then Suspend.
       // If A2DP is Sink and call is active, then disconnect the AVDTP

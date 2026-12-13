@@ -149,6 +149,13 @@ enum {
 /* maximum length of AVDTP security data */
 #define BTA_AV_SECURITY_MAX_LEN 400
 
+/* PTS-only property for A2DP/SNK/SYN/BV-01-C. When "true", the AVDTP signaling
+ * timeout is reduced and the DUT waits for the peer to send AVDTP DISCOVER. */
+#define BTA_AV_PTS_SNK_SYN_PROPERTY "bluetooth.pts.a2dp_snk_syn"
+
+/* AVDTP signaling message timeout (in seconds) used in PTS SNK SYN mode */
+#define BTA_AV_PTS_SNK_SYN_SIG_TOUT 1
+
 /* check number of buffers queued at L2CAP when this amount of buffers are
  * queued to L2CAP */
 #define BTA_AV_QUEUE_DATA_CHK_NUM L2CAP_HIGH_PRI_MIN_XMIT_QUOTA

@@ -14,6 +14,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  *
+ *  Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ *  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *  SPDX-License-Identifier: BSD-3-Clause-Clear
+ *
  ******************************************************************************/
 
 /******************************************************************************
@@ -202,8 +207,10 @@ static void bta_create_pse_sdp_record(bluetooth_sdp_record* record, tSDP_DISC_RE
   record->pse.hdr.rfcomm_channel_number = 0;
   record->pse.hdr.l2cap_psm = -1;
   record->pse.hdr.profile_version = 0;
+  // Keep the legacy fallback value; the presence flag distinguishes it from an explicit 0x3.
   record->pse.supported_features = 0x00000003;
   record->pse.supported_repositories = 0;
+  record->pse.supported_features_present = false;
 
   p_attr = get_legacy_stack_sdp_api()->record.SDP_FindAttributeInRec(
           p_rec, ATTR_ID_SUPPORTED_REPOSITORIES);
@@ -223,6 +230,7 @@ static void bta_create_pse_sdp_record(bluetooth_sdp_record* record, tSDP_DISC_RE
     if (SDP_DISC_ATTR_TYPE(p_attr->attr_len_type) == UINT_DESC_TYPE &&
         SDP_DISC_ATTR_LEN(p_attr->attr_len_type) >= 4) {
       record->pse.supported_features = p_attr->attr_value.v.u32;
+      record->pse.supported_features_present = true;
     } else {
       log::error("ATTR_ID_PBAP_SUPPORTED_FEATURES attr type or len wrong!!");
     }

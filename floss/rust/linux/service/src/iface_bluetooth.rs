@@ -247,6 +247,7 @@ struct BtSdpPseRecordDBus {
     hdr: BtSdpHeaderOverlay,
     supported_features: u32,
     supported_repositories: u32,
+    supported_features_present: bool,
 }
 
 #[dbus_propmap(BtSdpPceRecord)]

@@ -12,6 +12,11 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Changes from Qualcomm Technologies, Inc. are provided under the following license:
+ *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.bluetooth.pbapclient;
@@ -157,6 +162,27 @@ public class PbapClientObexClientTest {
                 .isEqualTo(PbapClientObexClient.RFCOMM_INVALID_CHANNEL_ID);
         assertThat(mObexClient.getConnectionState()).isEqualTo(STATE_CONNECTED);
         assertThat(mObexClient.isConnected()).isTrue();
+        assertThat(mServer.mClientSupportedFeaturesPresent).isTrue();
+        assertThat(mServer.mClientSupportedFeatures).isEqualTo(SUPPORTED_FEATURES);
+    }
+
+    @Test
+    public void testConnect_withoutSupportedFeatures_omitsApplicationParameter()
+            throws IOException {
+        mObexClient.connectL2cap(TEST_L2CAP_PSM, PbapSdpRecord.FEATURES_EXCLUDED);
+        mTestLooper.dispatchAll();
+
+        assertThat(mServer.mClientSupportedFeaturesPresent).isFalse();
+    }
+
+    @Test
+    public void testConnect_withExplicitFeaturesThree_includesApplicationParameter()
+            throws IOException {
+        mObexClient.connectL2cap(TEST_L2CAP_PSM, 0x3);
+        mTestLooper.dispatchAll();
+
+        assertThat(mServer.mClientSupportedFeaturesPresent).isTrue();
+        assertThat(mServer.mClientSupportedFeatures).isEqualTo(0x3);
     }
 
     // RFCOMM
@@ -479,6 +505,7 @@ public class PbapClientObexClientTest {
 
         final Map<String, FakePhonebook> mPhonebooks = new HashMap<String, FakePhonebook>();
         private int mClientSupportedFeatures = 0;
+        private boolean mClientSupportedFeaturesPresent;
 
         FakePbapObexServer() throws IOException {
             super();
@@ -515,7 +542,9 @@ public class PbapClientObexClientTest {
                 // record also has them. If not present, the server should use 0x00000003.
                 // PBAP v1.2.3, Sec. 6.2.1, size is 4 Bytes for PBAP Supported Features
                 int supportedFeatures = 0x3;
-                if (oap.exists(PbapApplicationParameters.OAP_PBAP_SUPPORTED_FEATURES)) {
+                mClientSupportedFeaturesPresent =
+                        oap.exists(PbapApplicationParameters.OAP_PBAP_SUPPORTED_FEATURES);
+                if (mClientSupportedFeaturesPresent) {
                     supportedFeatures =
                             oap.getInt(PbapApplicationParameters.OAP_PBAP_SUPPORTED_FEATURES);
                 }
