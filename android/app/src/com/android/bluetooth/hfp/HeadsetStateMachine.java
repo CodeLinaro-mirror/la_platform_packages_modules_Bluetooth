@@ -158,7 +158,8 @@ class HeadsetStateMachine extends StateMachine {
     private final HeadsetSystemInterface mSystemInterface;
     private final DatabaseManager mDatabaseManager;
     private final BluetoothAgClientService mBluetoothAgClientService =
-              BluetoothAgClientService.getBluetoothAgClientService();
+            HeadsetService.isDualScoEnabled()
+            ? BluetoothAgClientService.getBluetoothAgClientService() : null;
 
     // Runtime states
     @VisibleForTesting int mSpeakerVolume;
@@ -2249,7 +2250,7 @@ class HeadsetStateMachine extends StateMachine {
             }
             dialNumber = Utils.convertPreDial(number);
         }
-        if (mHeadsetService.getAGClientConnectionStatus()) {
+        if (HeadsetService.isDualScoEnabled() && mHeadsetService.getAGClientConnectionStatus()) {
            //if both AG and client are connected,
            //need to send the dialing request to client
            Log.w(TAG, "processDialCall, from Client");
@@ -2289,6 +2290,12 @@ class HeadsetStateMachine extends StateMachine {
         }
         if (volumeType == HeadsetHalConstants.VOLUME_TYPE_SPK) {
             mSpeakerVolume = volume;
+            // Redirect to the HFP client profile (SET_SPEAKER_VOLUME) through AgClientService
+            BluetoothAgClientService agClientService = HeadsetService.isDualScoEnabled()
+                    ? BluetoothAgClientService.getBluetoothAgClientService() : null;
+            if (agClientService != null && agClientService.redirectEventToClient(volume)) {
+                return;
+            }
             boolean showVolume =
                     !Flags.hfpVolumeControlProperty()
                             || com.android.bluetooth.util.SystemProperties.getBoolean(HFP_VOLUME_CONTROL_ENABLED, true);

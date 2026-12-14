@@ -75,6 +75,7 @@ import android.util.Pair;
 import com.android.bluetooth.BluetoothStatsLog;
 import com.android.bluetooth.R;
 import com.android.bluetooth.Utils;
+import com.android.bluetooth.agClient.BluetoothAgClientService;
 import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.btservice.MetricsLogger;
 import com.android.bluetooth.btservice.ProfileService;
@@ -1847,6 +1848,15 @@ public class HeadsetClientStateMachine extends StateMachine {
                                             == HeadsetClientHalConstants.CALL_DIRECTION_OUTGOING);
                             break;
                         case StackEvent.EVENT_TYPE_VOLUME_CHANGED:
+                            // Redirect speaker volume to the AG Client profile
+                            BluetoothAgClientService agClientService = HeadsetService.isDualScoEnabled()
+                                    ? BluetoothAgClientService.getBluetoothAgClientService() : null;
+                            if (event.valueInt == HeadsetClientHalConstants.VOLUME_TYPE_SPK
+                                    && agClientService != null
+                                    && agClientService.redirectEventToAg(
+                                            mService.hfToAmVol(event.valueInt2))) {
+                                break;
+                            }
                             if (event.valueInt == HeadsetClientHalConstants.VOLUME_TYPE_SPK) {
                                 mCommandedSpeakerVolume = mService.hfToAmVol(event.valueInt2);
                                 debug("AM volume set to " + mCommandedSpeakerVolume);

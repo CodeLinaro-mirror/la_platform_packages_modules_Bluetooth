@@ -335,17 +335,18 @@ void sdp_disconnect(tCONN_CB* p_ccb, tSDP_REASON reason) {
   if (ccb.connection_id != 0) {
     ccb.disconnect_reason = reason;
     if (tSDP_STATUS::SDP_SUCCESS == reason) {
+      // Save the CID before release: sdpu_release_ccb() clears connection_id, and
+      // the pending-CCB handoff and L2CAP disconnect below still need it.
+      const uint16_t cid = ccb.connection_id;
       sdpu_callback(ccb, reason);
       sdpu_release_ccb(ccb);
-      if (sdpu_process_pend_ccb_same_cid(ccb)) {
-        log::info(
-                "sdp_disconnect: Pending CCB found for same CID {}, activated after callback",
-                ccb.connection_id);
+      if (sdpu_process_pend_ccb_same_cid(cid)) {
+        log::info("sdp_disconnect: Pending CCB found for same CID {}, activated after callback",
+                  cid);
         return;
       }
-      if (!stack::l2cap::get_interface().L2CA_DisconnectReq(ccb.connection_id)) {
-        log::warn("Unable to disconnect L2CAP peer:{} cid:{}", ccb.device_address,
-                  ccb.connection_id);
+      if (!stack::l2cap::get_interface().L2CA_DisconnectReq(cid)) {
+        log::warn("Unable to disconnect L2CAP peer:{} cid:{}", ccb.device_address, cid);
       }
       return;
     } else {

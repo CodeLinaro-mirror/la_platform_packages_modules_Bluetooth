@@ -57,6 +57,7 @@ import com.android.bluetooth.agClient.BluetoothAgClientService;
 import com.android.bluetooth.btservice.storage.DatabaseManager;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.bluetooth.hfp.HeadsetService;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -585,13 +586,30 @@ public class HeadsetClientService extends ProfileService {
          mAgClientConnected = true;
     }
 
+    /**
+     * Post a speaker volume received on the HFP AG profile to the client state machine of the
+     * given device as {@link HeadsetClientStateMachine#SET_SPEAKER_VOLUME}.
+     *
+     * @param amVolume volume as an AudioManager voice call stream value
+     * @return true if the message was posted to the state machine
+     */
+    public boolean setSpeakerVolumeFromAg(BluetoothDevice device, int amVolume) {
+        HeadsetClientStateMachine sm = getStateMachine(device);
+        if (sm == null || sm.getConnectionState(device) != BluetoothProfile.STATE_CONNECTED) {
+            Log.w(TAG, "setSpeakerVolumeFromAg: " + device + " is not connected");
+            return false;
+        }
+        sm.sendMessage(HeadsetClientStateMachine.SET_SPEAKER_VOLUME, amVolume);
+        return true;
+    }
+
     public boolean getAGClientConnectionStatus() {
         return mAgClientConnected;
     }
 
     public void CallStatesDuringSlc(BluetoothDevice device, int eventType, int eventValue) {
-        BluetoothAgClientService mBluetoothAgClientService = 
-                                              BluetoothAgClientService.getBluetoothAgClientService();
+        BluetoothAgClientService mBluetoothAgClientService = HeadsetService.isDualScoEnabled()
+                ? BluetoothAgClientService.getBluetoothAgClientService(): null;
         Log.e(TAG, "CallStates During SLC:  event is: " + eventType);
         if (eventType == EVENT_TYPE_CALL) {
             if (eventValue != 0) {
@@ -634,7 +652,7 @@ public class HeadsetClientService extends ProfileService {
         if (sm.isAudioOn()) {
             return false;
         }
-        if (mAgClientConnected) {
+        if (HeadsetService.isDualScoEnabled() && mAgClientConnected) {
             Log.w(TAG, "Sending to AG client service for serialization");
             BluetoothAgClientService mBluetoothAgClientService = 
                              BluetoothAgClientService.getBluetoothAgClientService();

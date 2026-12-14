@@ -194,7 +194,9 @@ static std::vector<uint8_t> PrepareVendorConfigScoData() {
     len =  LTV_LEN_SCO_RELAY_MODE;
     type = LTV_TYPE_SCO_RELAY_MODE;
     uint8_t relay_mode = 1; //enable relay mode
-    if (bta_is_hf_client_device_sco_connected()) {
+    bool fw_sco_relay_disabled =
+        osi_property_get_bool("persist.vendor.qcom.bluetooth.fw_sco_relay_disabled", false);
+    if (bta_is_hf_client_device_sco_connected() && !fw_sco_relay_disabled) {
        relay_mode = 1;
     } else {
        relay_mode =0;

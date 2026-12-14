@@ -396,6 +396,53 @@ public class BluetoothAgClientService extends Service {
        Log.e(TAG, "HfpClientCall is: " + call);
    }
 
+   /**
+    * Redirect a speaker volume change received on the HFP client profile to the HFP AG profile
+    * (HeadsetStateMachine INTENT_SCO_VOLUME_CHANGED).
+    *
+    * @param streamVolume volume as an AudioManager voice call stream value
+    * @return true if the volume was handed over to the AG profile
+    */
+   public boolean redirectEventToAg(int streamVolume) {
+       // Only redirect while the AG device SCO is connected
+       if (!mHeadsetAGSco) {
+           Log.w(TAG, "redirectEventToAg: AG SCO is not connected");
+           return false;
+       }
+       HeadsetService headsetService = HeadsetService.getHeadsetService();
+       if (headsetService == null) {
+           Log.w(TAG, "redirectEventToAg: HeadsetService not available");
+           return false;
+       }
+       BluetoothDevice device = headsetService.getActiveDevice();
+       if (device == null) {
+           Log.w(TAG, "redirectEventToAg: no AG device to redirect to");
+           return false;
+       }
+       return headsetService.setVolumeFromAgClient(device, streamVolume);
+   }
+
+   /**
+    * Redirect a speaker volume change received on the HFP AG profile to the HFP client profile
+    * (HeadsetClientStateMachine SET_SPEAKER_VOLUME).
+    *
+    * @param streamVolume volume as an AudioManager voice call stream value
+    * @return true if the volume was handed over to the HFP client profile
+    */
+   public boolean redirectEventToClient(int streamVolume) {
+       // Only redirect while the HFP client device SCO is connected
+       if (!mHeadsetClientSco || mActiveHFDevice == null) {
+           Log.w(TAG, "redirectEventToClient: HFP client SCO is not connected");
+           return false;
+       }
+       HeadsetClientService headsetClientService = HeadsetClientService.getHeadsetClientService();
+       if (headsetClientService == null) {
+           Log.w(TAG, "redirectEventToClient: HeadsetClientService not available");
+           return false;
+       }
+       return headsetClientService.setSpeakerVolumeFromAg(mActiveHFDevice, streamVolume);
+   }
+
    public void connectAgAudio(BluetoothDevice device) {
        Log.e(TAG, "handle AG SCO events in separate thread for serialization");
        Message msg = mHandler.obtainMessage();

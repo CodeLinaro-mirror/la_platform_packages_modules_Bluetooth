@@ -1846,6 +1846,14 @@ static tBTA_JV_PCB* bta_jv_add_rfc_port(tBTA_JV_RFC_CB* p_cb, tBTA_JV_PCB* p_pcb
         log::error("RFCOMM_CreateConnection failed: invalid port_handle");
       }
 
+      // Set MUX security level for the server-side reconnect path.
+      // Without this, the incoming RFCOMM MUX L2CAP connection has no
+      // security record, causing btm_sec_l2cap_access_req to fail and
+      // the RFCOMM MUX to time out while waiting for authentication.
+      get_security_client_interface().BTM_SetSecurityLevel(false, "RFC_MUX",
+                                                          BTM_SEC_SERVICE_RFC_MUX, sec_mask,
+                                                          BT_PSM_RFCOMM, BTM_SEC_PROTO_RFCOMM, 0);
+
       port_status = RFCOMM_CreateConnectionWithSecurity(
               p_cb->sec_id, p_cb->scn, true, BTA_JV_DEF_RFC_MTU, RawAddress::kAny,
               &(p_cb->rfc_hdl[si]), bta_jv_port_mgmt_sr_cback, sec_mask, RfcommCfgInfo{});

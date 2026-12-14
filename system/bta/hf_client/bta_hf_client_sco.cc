@@ -186,7 +186,7 @@ static void bta_hf_client_sco_conn_rsp(tBTA_HF_CLIENT_CB* client_cb,
       resp = esco_parameters_for_codec(ESCO_CODEC_CVSD_S3, true);
     }
 
-    if (is_hf_client_enabled && is_ag_role_enabled) {
+    if (is_hf_client_enabled && is_ag_role_enabled && is_dual_sco_enabled) {
        resp.packet_types = ESCO_PKT_TYPES_MASK_NO_3_EV3 |
                   ESCO_PKT_TYPES_MASK_NO_2_EV5 | ESCO_PKT_TYPES_MASK_NO_3_EV5;
 
@@ -203,7 +203,10 @@ static void bta_hf_client_sco_conn_rsp(tBTA_HF_CLIENT_CB* client_cb,
   } else {
     hci_status = HCI_ERR_HOST_REJECT_DEVICE;
   }
-  if (is_hf_client_enabled && is_ag_role_enabled && is_dual_sco_enabled) {
+  bool fixed_hfp_client_port =
+      osi_property_get_bool("persist.vendor.qcom.bluetooth.fixed_hfp_client_port", false);
+  if ((is_hf_client_enabled && is_ag_role_enabled && is_dual_sco_enabled) ||
+      (is_hf_client_enabled && fixed_hfp_client_port)) {
      log::verbose("");
      std::vector<uint8_t> sco_vendor_config_data = PrepareVendorConfigScoData();
      GetInterface().ConfigureDataPath(hci_data_direction_t::HOST_TO_CONTROLLER,
@@ -401,7 +404,10 @@ static void bta_hf_client_sco_create(tBTA_HF_CLIENT_CB* client_cb, bool is_orig)
     bta_sys_sco_use(BTA_ID_HS, 1, client_cb->peer_addr);
   }
 
-  if (is_hf_client_enabled && is_ag_role_enabled && is_dual_sco_enabled) {
+  bool fixed_hfp_client_port =
+      osi_property_get_bool("persist.vendor.qcom.bluetooth.fixed_hfp_client_port", false);
+  if ((is_hf_client_enabled && is_ag_role_enabled && is_dual_sco_enabled) ||
+      (is_hf_client_enabled && fixed_hfp_client_port)) {
      log::warn("use only 2EV3 packets ");
      params.packet_types = ESCO_PKT_TYPES_MASK_NO_3_EV3 |
                 ESCO_PKT_TYPES_MASK_NO_2_EV5 | ESCO_PKT_TYPES_MASK_NO_3_EV5;

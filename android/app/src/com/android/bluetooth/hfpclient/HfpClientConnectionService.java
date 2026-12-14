@@ -45,6 +45,7 @@ import android.util.Log;
 import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.agClient.BluetoothAgClientService;
 import com.android.bluetooth.pbapclient.PbapClientService;
+import com.android.bluetooth.hfp.HeadsetService;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -169,8 +170,8 @@ public class HfpClientConnectionService extends ConnectionService {
             adapterService.updateProfileConnectionAdapterProperties(
                     device, BluetoothProfile.HEADSET_CLIENT, newState, oldState);
         }
-        BluetoothAgClientService bluetoothAgClientService = 
-                                 BluetoothAgClientService.getBluetoothAgClientService();
+        BluetoothAgClientService bluetoothAgClientService = HeadsetService.isDualScoEnabled()
+                ? BluetoothAgClientService.getBluetoothAgClientService() : null;
         if (bluetoothAgClientService != null) {
             bluetoothAgClientService.UpdateProfileConnectionStatus(
                                  device, BluetoothProfile.HEADSET_CLIENT, oldState, newState);
@@ -196,8 +197,8 @@ public class HfpClientConnectionService extends ConnectionService {
             return;
         }
         block.onAudioStateChange(newState, oldState);
-        BluetoothAgClientService bluetoothAgClientService = 
-                                 BluetoothAgClientService.getBluetoothAgClientService();
+        BluetoothAgClientService bluetoothAgClientService = HeadsetService.isDualScoEnabled()
+                ? BluetoothAgClientService.getBluetoothAgClientService() : null;
         if (bluetoothAgClientService != null) {
             bluetoothAgClientService.UpdateProfileAudioConnectionStatus(
                                  device, BluetoothProfile.HEADSET_CLIENT, oldState, newState);
